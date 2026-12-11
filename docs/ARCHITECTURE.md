@@ -15,6 +15,12 @@ The published package is `rollcli`; both the binary and library are named
 | `src/tui/event.rs` | Keyboard-event handling and state transitions. |
 | `src/tui/ui.rs` | Ratatui layout and widget rendering. |
 | `src/tui/theme.rs` | Shared terminal colour palette. |
+| `src/dice3d/mod.rs` | `--3d` entry point: window options, preset resolution, rolling with `roll_detailed()`, terminal output, and choosing which dice are thrown. |
+| `src/dice3d/app.rs` | egui application: tray, dice buttons, result, history, theme panel, keyboard shortcuts, roll queue, and animation playback. |
+| `src/dice3d/geometry.rs` | Polyhedral die models (d4–d20), faces, label placement, and label steering so a chosen face shows a chosen value. |
+| `src/dice3d/physics.rs` | rapier3d throw simulation, recorded ahead of time, and detection of the face that lands on top. |
+| `src/dice3d/render.rs` | wgpu pipelines inside egui's render pass, glyph atlas for die numbers, and per-frame scene building. |
+| `src/dice3d/shader.wgsl` | Shaders for the felt, contact shadows, dice bodies, and numbers. |
 
 ## Command flow
 
@@ -22,7 +28,7 @@ The published package is `rollcli`; both the binary and library are named
 CLI arguments
   -> preset resolution (when applicable)
   -> parse_expr()
-  -> normal roll | probability | distribution | REPL | preset management | TUI
+  -> normal roll | probability | distribution | REPL | preset management | TUI | 3D window
 ```
 
 Normal rolls use `roll_verbose()` for output or `roll_value()` where only a
@@ -30,6 +36,24 @@ total is needed. `roll_stats()` supplies analytical minimum, maximum, and mean.
 Probability requests use `exact_probability()` when supported, otherwise
 `estimate_probability()`; full histograms use `compute_distribution()` and
 `render_distribution()`.
+
+The 3D window keeps Rust as the source of truth. A roll request from a button,
+the expression box or the history goes through `roll_input()`, which resolves
+presets, calls `roll_detailed()`, and prints the result. `physics::throw()` then
+simulates the tumble in a rapier3d world sized to the tray and records every
+frame. The face each die lands on is read from the final frame, and
+`DieModel::steered_values()` swaps two labels on that die so the top face shows
+the rolled value. The app plays the recorded frames back at 60 fps and shows the
+result once the dice settle.
+
+Rendering is pure Rust: eframe opens the window with winit, and the tray is a
+wgpu paint callback inside egui's render pass (4× MSAA, 24-bit depth). Dice
+vertices are transformed on the CPU each frame and drawn with four pipelines:
+felt, shadows, bodies, and numbers sampled from a glyph atlas rasterised at
+start-up from egui's built-in font. Windowing and GPU libraries are loaded at
+run time, so building needs no system packages and non-window commands run
+without a display. Theme settings are saved through eframe's persistence in the
+platform data directory, never in `presets.toml`.
 
 ## Core types
 
@@ -39,6 +63,8 @@ Probability requests use `exact_probability()` when supported, otherwise
 - `DiceGroup`: dice count, sides, and optional keep rule.
 - `Keep`: keep all, the highest `N`, or the lowest `N` dice.
 - `ParseError`: typed parser failure that implements `Display` and `Error`.
+- `DetailedRoll` / `RollAttempt` / `DieRoll`: every die from `roll_detailed()`,
+  with kept/dropped flags and both advantage attempts.
 
 ## Persistence boundary
 

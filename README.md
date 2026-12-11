@@ -1,18 +1,24 @@
 # roll
 
-A command-line dice roller for tabletop RPGs. Supports standard dice notation,
+A dice roller for tabletop RPGs. Supports standard dice notation,
 advantage/disadvantage, keep-highest/lowest, exact probability computation, and
-named presets.
+named presets, with a terminal UI and a desktop window of animated 3D dice.
+
+Install the `rollcli` package; the command is `roll`.
+
+![roll --3d: a red felt tray with a d4, d6, d8, d10, d12 and d20 totalling 32, roll history, and dice buttons](docs/images/3d-window.png)
 
 ## Usage
 
 ```
 roll <expression> [options]
 roll --tui [expression]
+roll --3d [expression]
 roll --repl
 roll --save <name> <expression>
 roll --list
 roll --delete <name>
+roll --version
 ```
 
 ### Dice expressions
@@ -182,6 +188,54 @@ The TUI has three screens:
 | `Esc` | Dismiss error, close sidebar/overlay, or quit |
 | `Ctrl+C` | Quit immediately |
 
+### 3D dice window
+
+Use `--3d` to open a desktop window where 3D dice tumble across a felt tray:
+
+```
+roll --3d 2d6+1d20+3
+roll --3d adv d20+5     # both advantage rolls are thrown; the losing die is dimmed
+roll --3d fireball      # preset names work too
+roll --3d               # opens an empty tray
+```
+
+In the window:
+
+| Action | Rolls |
+|---|---|
+| Click a die button (d4 to d20) | one die of that size |
+| Shift-click a die button | two of them |
+| **Adv** / **Dis** | `adv d20` / `dis d20` |
+| Press `/`, type, press Enter | any expression or preset name |
+| Press `R` | the last roll again |
+| Click a history entry | that roll again |
+
+![Advantage: two d20s, the losing 12 dimmed and the kept 15 counted](docs/images/3d-advantage.png)
+
+`roll` decides every result with the same random number generator as normal
+rolls and prints each one in the terminal, with dice dropped by `kh`/`kl` in
+parentheses. The dice are simulated with real physics and then labelled so the
+faces that land on top show the rolled values. Dice that do not count (dropped
+by a keep rule, or in the losing advantage roll) are dimmed when they settle.
+
+The **Theme** button switches between dark and light mode and sets the tray and
+dice colours, from presets or a colour picker. The numbers on the dice turn
+black or white automatically for contrast, and the choice is remembered for the
+next session.
+
+![Light mode with a navy tray, ruby dice and the theme panel open; the die dropped by 4d6kh3 is dimmed](docs/images/3d-light-theme.png)
+
+d4, d6, d8, d10, d12 and d20 are thrown in 3D, up to 30 dice per roll. Other
+sizes, such as d3 or d100, are rolled and counted but only listed as numbers.
+`--3d` cannot be combined with the probability, distribution, JSON, REPL, TUI
+or preset-management options.
+
+The window is part of every build; no extra features or system packages are
+needed to install `roll`. It draws with the GPU through Vulkan, Metal, DirectX
+12 or OpenGL, whichever the system offers. On Linux it needs a graphical
+session (X11 or Wayland) when it opens; plain rolls, the REPL and the TUI keep
+working over SSH and on machines without a display.
+
 ## Building
 
 ```
@@ -203,7 +257,9 @@ binary on your `PATH`.
 
 ## License
 
-MIT
+MIT. The `roll` binary also embeds egui's default fonts (Ubuntu Light, Hack and
+Noto Emoji), which keep their own open font licences: the Ubuntu Font Licence,
+the Hack licence and the SIL Open Font License.
 
 ## Documentation
 

@@ -7,6 +7,15 @@ updates:
     groups:
       rust-dependencies:
         patterns: ["*"]
+    # Newer minor versions of these require a Rust newer than the 1.88 MSRV.
+    # Bump them together with `rust-toolchain.toml` and `rust-version`.
+    ignore:
+      - dependency-name: "eframe"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "egui-wgpu"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "rapier3d"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

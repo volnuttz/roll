@@ -19,7 +19,13 @@ Run a command during development with:
 cargo run -- 2d10+4
 ```
 
-For interactive work, use `cargo run -- --tui` in a real terminal.
+For interactive work, use `cargo run -- --tui` in a real terminal, or
+`cargo run -- --3d` for the 3D dice window. No system packages are needed to
+build either; the window loads X11/Wayland and GPU drivers at run time.
+
+The first build takes several minutes because of the GUI and physics crates.
+The physics crates are optimised even in debug builds (see `Cargo.toml`) so
+throws stay smooth during development.
 
 ## Before opening a pull request
 
@@ -44,6 +50,9 @@ coverage target.
 - Add focused tests in `src/lib.rs` for parser, roll, probability, or
   distribution changes.
 - Keep terminal state/event logic separate from rendering when editing the TUI.
+- In the 3D window, keep results coming from `roll_detailed()`; the physics
+  only animates them. Add tests for geometry and physics changes in their
+  modules, and include a screenshot in the pull request for visual changes.
 - Document user-visible behavior in `README.md` and use
   `docs/DICE-SYNTAX.md` for expression-language changes.
 - Avoid committing user preset files, build output, credentials, or generated

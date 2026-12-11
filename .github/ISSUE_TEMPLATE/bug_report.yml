@@ -30,3 +30,12 @@ body:
       placeholder: Linux, macOS, or Windows and version
     validations:
       required: true
+  - type: textarea
+    id: window
+    attributes:
+      label: 3D window details (for `--3d` problems)
+      description: >-
+        Desktop session (X11 or Wayland on Linux), GPU and driver, and any error
+        printed in the terminal. A screenshot helps.
+    validations:
+      required: false
