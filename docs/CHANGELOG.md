@@ -5,6 +5,11 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed
+
+- The release workflow builds macOS binaries on `macos-latest`; the retired
+  `macos-14` runner image stopped the v0.5.0 macOS build from starting.
+
 ## 0.5.0
 
 ### Added
