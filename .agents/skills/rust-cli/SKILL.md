@@ -5,11 +5,14 @@ description: Implement and validate changes to the rollcli Rust command-line dic
 
 # rollcli Rust development
 
-Use this skill for parser, rolling, probability, CLI, preset, or TUI work.
+Use this skill for parser, rolling, probability, CLI, preset, TUI, or 3D
+window work.
 
 1. Identify the affected layer: `src/lib.rs` for core behavior, `src/main.rs`
-   for command-line and preset behavior, or `src/tui/` for terminal UI state,
-   events, and rendering.
+   for command-line and preset behavior, `src/tui/` for terminal UI state,
+   events, and rendering, or `src/dice3d/` for the `--3d` window (app/UI in
+   `app.rs`, die models in `geometry.rs`, physics in `physics.rs`, GPU drawing
+   in `render.rs` and `shader.wgsl`).
 2. Preserve deterministic tests where possible. Random behavior should be
    tested through injected or seeded RNG paths when available.
 3. Add or update unit tests in `src/lib.rs` for parser and probability changes.
@@ -24,6 +27,14 @@ Use this skill for parser, rolling, probability, CLI, preset, or TUI work.
 5. Smoke-test a changed command with `cargo run -- <expression>` when it is
    safe and non-interactive. Do not attempt a full TUI smoke test in a
    non-interactive terminal.
+6. For `--3d` changes on a headless Linux machine, run the window under a
+   virtual display and capture it, for example
+   `Xvfb :99 & DISPLAY=:99 cargo run -- --3d d20` then
+   `DISPLAY=:99 import -window root shot.png` (ImageMagick). `xdotool` can click
+   buttons. Software rendering is slow to start; wait a few seconds.
+   For automated coverage, the tests in `src/dice3d/app.rs` build the app
+   with `DiceApp::with_atlas` (no GPU) and drive `DiceApp::ui` through a
+   headless `egui::Context`. Extend those tests for new UI behaviour.
 
 Compatibility notes:
 
@@ -32,3 +43,5 @@ Compatibility notes:
   rules. Changes to their parsing are public API changes.
 - Exact probability intentionally falls back to Monte Carlo for unsupported
   expressions such as advantage/disadvantage and keep rules.
+- The 3D window never decides results: it rolls with `roll_detailed()` and only
+  steers the die labels. Keep it that way so `--3d` matches every other mode.

@@ -15,6 +15,19 @@ allow = [
   "Unicode-3.0",
   "Zlib",
 ]
+# Permissive or font licences used by the 3D dice window (egui, wgpu). They are
+# scoped to the crates that need them instead of widening `allow`.
+exceptions = [
+  # Windows clipboard support in egui.
+  { allow = ["BSL-1.0"], crate = "clipboard-win" },
+  { allow = ["BSL-1.0"], crate = "error-code" },
+  # Float parsing in wgpu's shader compiler (naga).
+  { allow = ["CC0-1.0"], crate = "hexf-parse" },
+  # Loads graphics and windowing libraries at run time.
+  { allow = ["ISC"], crate = "libloading" },
+  # egui's built-in fonts, embedded in the binary.
+  { allow = ["OFL-1.1", "Ubuntu-font-1.0"], crate = "epaint_default_fonts" },
+]
 
 [bans]
 multiple-versions = "warn"

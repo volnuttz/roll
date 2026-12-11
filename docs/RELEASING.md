@@ -6,6 +6,11 @@
 - GitHub Releases provides prebuilt `roll` binaries for users who do not have
   Rust installed.
 
+Both include the `--3d` window. Building needs no system packages on any
+platform. At run time the window needs a graphical session and a GPU driver
+with Vulkan, Metal, DirectX 12 or OpenGL support; every other command works
+without them.
+
 ## One-time repository setup
 
 The `release.yml` workflow defaults to read-only access. Only its final GitHub
@@ -58,7 +63,9 @@ workflow can use a repository environment and trusted publishing.
 
 8. Confirm the generated GitHub Release has those three archives and
    `SHA256SUMS.txt`. Download the assets, verify archive contents and checksums,
-   and run the appropriate binary before announcing the release.
+   and run the appropriate binary before announcing the release. Every archive
+   includes the 3D window; the workflow only smoke-tests headless commands, so
+   also open `roll --3d d20` on a desktop and click a die button.
 
 Never move, delete, or recreate a published release tag. Re-run the workflow
 for the same tag when repairing a release-only failure.

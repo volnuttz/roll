@@ -1,3 +1,4 @@
+mod dice3d;
 mod tui;
 
 use clap::Parser;
@@ -11,7 +12,11 @@ use std::collections::HashMap;
 use std::io::Write as _;
 
 #[derive(Parser)]
-#[command(about = "Roll dice using TTRPG expressions like '2d10+4' or 'adv d20+5'")]
+#[command(
+    name = "roll",
+    version,
+    about = "Roll dice using TTRPG expressions like '2d10+4' or 'adv d20+5'"
+)]
 struct Cli {
     /// Dice expression, e.g. "2d10+4", "adv d20+5", "4d6kh3", or a saved preset name
     expression: Vec<String>,
@@ -67,6 +72,16 @@ struct Cli {
     /// Launch interactive TUI mode
     #[arg(long, short = 't')]
     tui: bool,
+
+    /// Open a window and roll animated 3D dice
+    #[arg(
+        long = "3d",
+        conflicts_with_all = [
+            "dist", "prob_ge", "prob_eq", "prob_le", "prob_range", "times",
+            "stats", "json", "repl", "save", "delete", "list", "tui",
+        ]
+    )]
+    three_d: bool,
 }
 
 fn parse_probability_range(value: &str) -> Result<(i64, i64), String> {
@@ -285,6 +300,16 @@ fn run_repl(rng: &mut impl rand::Rng) {
     }
 }
 
+// ── 3D dice ───────────────────────────────────────────────────────────────────
+
+fn run_3d(input: &str) {
+    let initial = (!input.is_empty()).then(|| input.to_string());
+    if let Err(e) = dice3d::run(initial, load_presets().presets) {
+        eprintln!("3D dice error: {e}");
+        std::process::exit(1);
+    }
+}
+
 // ── main ──────────────────────────────────────────────────────────────────────
 
 fn sims_from_env() -> u64 {
@@ -361,6 +386,13 @@ fn main() {
             eprintln!("TUI error: {e}");
             std::process::exit(1);
         }
+        return;
+    }
+
+    // -- 3D dice window --
+
+    if cli.three_d {
+        run_3d(&input);
         return;
     }
 

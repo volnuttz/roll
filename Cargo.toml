@@ -1,14 +1,15 @@
 [package]
 name = "rollcli"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.88"
-description = "A command-line dice roller for tabletop RPGs with advantage/disadvantage and probability estimation"
+description = "A dice roller for tabletop RPGs: command line, terminal UI and a 3D dice window, with advantage/disadvantage and probability estimation"
 license = "MIT"
 repository = "https://github.com/volnuttz/roll"
 readme = "README.md"
+exclude = ["docs/images/"]
 keywords = ["dice", "rpg", "ttrpg", "roller", "cli"]
-categories = ["command-line-utilities", "games"]
+categories = ["command-line-utilities", "games", "gui"]
 
 [[bin]]
 name = "roll"
@@ -26,6 +27,11 @@ ratatui = "0.30"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1.1"
+eframe = { version = "0.33", default-features = false, features = ["wgpu", "default_fonts", "persistence", "x11", "wayland"] }
+egui-wgpu = "0.33"
+bytemuck = { version = "1", features = ["derive"] }
+rapier3d = "0.32"
+ab_glyph = "0.2"
 
 [dev-dependencies]
 rand = { version = "0.9", features = ["small_rng"] }
@@ -35,3 +41,11 @@ unsafe_code = "forbid"
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# The 3D dice simulate a throw before animating it; unoptimised physics makes
+# that noticeably slow in debug builds.
+[profile.dev.package.rapier3d]
+opt-level = 3
+
+[profile.dev.package.parry3d]
+opt-level = 3

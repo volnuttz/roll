@@ -353,6 +353,98 @@ pub fn roll_verbose(expr: &DiceExpr, rng: &mut impl Rng) -> (i64, String) {
     }
 }
 
+/// A single physical die in a [`DetailedRoll`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DieRoll {
+    /// Index of the [`DiceGroup`] this die belongs to.
+    pub group: usize,
+    pub sides: u32,
+    pub value: u32,
+    /// Whether the die counts towards the attempt total (false when dropped
+    /// by a `kh`/`kl` keep rule).
+    pub kept: bool,
+}
+
+/// One full roll of an expression's dice, before advantage/disadvantage.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RollAttempt {
+    /// Every die rolled, in group order and roll order (unsorted).
+    pub dice: Vec<DieRoll>,
+    /// Sum of the kept dice plus the flat bonus.
+    pub total: i64,
+}
+
+/// A roll that keeps every die, including dropped ones, so it can be shown
+/// die by die (for example in the 3D dice window).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DetailedRoll {
+    /// One attempt normally; two for advantage or disadvantage.
+    pub attempts: Vec<RollAttempt>,
+    /// Index into `attempts` of the attempt that decides the result.
+    pub chosen: usize,
+    /// The final result.
+    pub total: i64,
+}
+
+fn roll_attempt(expr: &DiceExpr, rng: &mut impl Rng) -> RollAttempt {
+    let mut dice = Vec::new();
+    let mut total = expr.flat_bonus;
+    for (group, g) in expr.groups.iter().enumerate() {
+        let start = dice.len();
+        dice.extend((0..g.count).map(|_| DieRoll {
+            group,
+            sides: g.sides,
+            value: rng.random_range(1..=g.sides),
+            kept: true,
+        }));
+        let rolled = &mut dice[start..];
+        let keep = match g.keep {
+            Keep::All => None,
+            Keep::Highest(n) | Keep::Lowest(n) => Some(n as usize),
+        };
+        if let Some(n) = keep {
+            let mut order: Vec<usize> = (0..rolled.len()).collect();
+            if matches!(g.keep, Keep::Highest(_)) {
+                order.sort_by(|&a, &b| rolled[b].value.cmp(&rolled[a].value));
+            } else {
+                order.sort_by_key(|&i| rolled[i].value);
+            }
+            for &i in order.iter().skip(n) {
+                rolled[i].kept = false;
+            }
+        }
+        total += rolled
+            .iter()
+            .filter(|d| d.kept)
+            .map(|d| i64::from(d.value))
+            .sum::<i64>();
+    }
+    RollAttempt { dice, total }
+}
+
+/// Roll with every die recorded, applying keep rules and advantage/disadvantage.
+///
+/// The total follows the same rules as [`roll_value`].
+#[must_use]
+pub fn roll_detailed(expr: &DiceExpr, rng: &mut impl Rng) -> DetailedRoll {
+    let first = roll_attempt(expr, rng);
+    let attempts = match expr.modifier {
+        Modifier::None => vec![first],
+        Modifier::Advantage | Modifier::Disadvantage => vec![first, roll_attempt(expr, rng)],
+    };
+    let chosen = match expr.modifier {
+        Modifier::None => 0,
+        Modifier::Advantage => usize::from(attempts[1].total > attempts[0].total),
+        Modifier::Disadvantage => usize::from(attempts[1].total < attempts[0].total),
+    };
+    let total = attempts[chosen].total;
+    DetailedRoll {
+        attempts,
+        chosen,
+        total,
+    }
+}
+
 /// Format roll results as a human-readable string like `[3, 5] + [2]`.
 #[must_use]
 pub fn format_rolls(rolls: &[Vec<u32>]) -> String {
@@ -1066,5 +1158,66 @@ mod tests {
         let mut rng = seeded_rng();
         let p = estimate_probability(&expr, 4, 100_000, &mut rng);
         assert!((p - 0.5).abs() < 0.02);
+    }
+
+    // ── roll_detailed ────────────────────────────────────────────────────────
+
+    #[test]
+    fn detailed_roll_records_every_die() {
+        let expr = parse_expr("2d6+1d8+3").unwrap();
+        let mut rng = seeded_rng();
+        for _ in 0..1_000 {
+            let roll = roll_detailed(&expr, &mut rng);
+            assert_eq!(roll.attempts.len(), 1);
+            let dice = &roll.attempts[0].dice;
+            assert_eq!(dice.len(), 3);
+            assert_eq!(dice.iter().map(|d| d.group).collect::<Vec<_>>(), [0, 0, 1]);
+            assert!(
+                dice.iter()
+                    .all(|d| d.kept && d.value >= 1 && d.value <= d.sides)
+            );
+            let sum: i64 = dice.iter().map(|d| i64::from(d.value)).sum();
+            assert_eq!(roll.total, sum + 3);
+        }
+    }
+
+    #[test]
+    fn detailed_roll_marks_dropped_dice() {
+        for (input, keep_high) in [("4d6kh3", true), ("4d6kl3", false)] {
+            let expr = parse_expr(input).unwrap();
+            let mut rng = seeded_rng();
+            for _ in 0..1_000 {
+                let roll = roll_detailed(&expr, &mut rng);
+                let dice = &roll.attempts[0].dice;
+                assert_eq!(dice.len(), 4);
+                let dropped: Vec<_> = dice.iter().filter(|d| !d.kept).collect();
+                assert_eq!(dropped.len(), 1);
+                let mut values: Vec<u32> = dice.iter().map(|d| d.value).collect();
+                values.sort_unstable();
+                let expected_dropped = if keep_high { values[0] } else { values[3] };
+                assert_eq!(dropped[0].value, expected_dropped);
+                let kept: i64 = dice
+                    .iter()
+                    .filter(|d| d.kept)
+                    .map(|d| i64::from(d.value))
+                    .sum();
+                assert_eq!(roll.total, kept);
+            }
+        }
+    }
+
+    #[test]
+    fn detailed_roll_applies_advantage_and_disadvantage() {
+        for (input, adv) in [("adv d20+2", true), ("dis d20+2", false)] {
+            let expr = parse_expr(input).unwrap();
+            let mut rng = seeded_rng();
+            for _ in 0..1_000 {
+                let roll = roll_detailed(&expr, &mut rng);
+                assert_eq!(roll.attempts.len(), 2);
+                let (a, b) = (roll.attempts[0].total, roll.attempts[1].total);
+                assert_eq!(roll.total, if adv { a.max(b) } else { a.min(b) });
+                assert_eq!(roll.total, roll.attempts[roll.chosen].total);
+            }
+        }
     }
 }

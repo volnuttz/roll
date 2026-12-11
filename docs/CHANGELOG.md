@@ -5,6 +5,37 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## 0.5.0
+
+### Added
+
+- Added `roll --3d [expression]`, a desktop window where 3D dice tumble across a
+  felt tray with real physics. It has dice buttons (d4 to d20, Adv and Dis), an
+  expression box for anything else, roll history, and a theme panel for dark or
+  light mode and tray and dice colours that is remembered between sessions.
+  Results still come from `roll`'s own random number generator and are printed
+  in the terminal.
+- Added `roll_detailed()` and the `DetailedRoll`, `RollAttempt` and `DieRoll`
+  types to the library. They record every die, including dice dropped by keep
+  rules, and both advantage/disadvantage attempts.
+
+### Fixed
+
+- `roll --version` now prints the version. The bug report template already
+  asked for its output, but the flag did not exist.
+
+### Changed
+
+- The `roll` binary now includes a native GUI stack (egui, wgpu, rapier3d), so
+  it is larger and takes longer to build from source. It still needs no system
+  packages to build, and windowing and GPU libraries are only loaded when the
+  3D window opens.
+
+### Security
+
+- Updated `serde_json` to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650,
+  RUSTSEC-2026-0659) and `serde` to 1.0.230, replacing a yanked release.
+
 ## 0.4.0 - 2026-08-08
 
 ### Added

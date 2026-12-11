@@ -17,6 +17,11 @@
   changes require it.
 - Treat `~/.config/roll/presets.toml` as user data: code must tolerate a
   missing file and avoid destructive changes to it.
+- Keep the MSRV (Rust 1.88, `rust-toolchain.toml`). Several GUI crates are held
+  back for it (eframe/egui 0.33, egui-wgpu 0.33, rapier3d 0.32); check
+  `rust-version` before bumping them.
+- New dependencies must pass `cargo deny check licenses bans sources`. Prefer a
+  scoped exception in `deny.toml` over widening the allow list.
 
 ## Commands
 
@@ -33,6 +38,11 @@ cargo clippy --all-targets -- -D warnings
 
 - `docs/ARCHITECTURE.md`: module boundaries and command flow.
 - `docs/DICE-SYNTAX.md`: public dice-expression language reference.
-- `.github/workflows/ci.yml`: pull-request and main-branch validation.
+- `src/dice3d/`: the `--3d` window (egui app, wgpu renderer, rapier3d
+  physics, die geometry). See the module table in `docs/ARCHITECTURE.md`.
+- `.github/workflows/quality.yml`: pull-request and main-branch validation
+  (format, clippy, tests on Linux/macOS/Windows, coverage, packaging).
+- `.github/workflows/dependency-audit.yml`: `cargo audit` and `cargo deny`
+  licence, ban and source policy (`deny.toml`).
 - `.github/workflows/release.yml`: builds and publishes binaries from version
   tags.
