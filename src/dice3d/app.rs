@@ -120,7 +120,6 @@ struct HistoryEntry {
 }
 
 pub struct DiceApp {
-    presets: HashMap<String, String>,
     rng: rand::rngs::ThreadRng,
     models: HashMap<u32, DieModel>,
     atlas: GlyphAtlas,
@@ -144,11 +143,7 @@ pub struct DiceApp {
 }
 
 impl DiceApp {
-    pub fn new(
-        cc: &eframe::CreationContext<'_>,
-        initial: Option<String>,
-        presets: HashMap<String, String>,
-    ) -> Result<Self, String> {
+    pub fn new(cc: &eframe::CreationContext<'_>, initial: Option<String>) -> Result<Self, String> {
         let render_state = cc
             .wgpu_render_state
             .as_ref()
@@ -159,16 +154,11 @@ impl DiceApp {
             .storage
             .and_then(|s| eframe::get_value::<Settings>(s, SETTINGS_KEY))
             .unwrap_or_default();
-        Ok(Self::with_atlas(atlas, settings, initial, presets))
+        Ok(Self::with_atlas(atlas, settings, initial))
     }
 
     /// Everything but the GPU setup, so tests can drive the UI headless.
-    fn with_atlas(
-        atlas: GlyphAtlas,
-        settings: Settings,
-        initial: Option<String>,
-        presets: HashMap<String, String>,
-    ) -> Self {
+    fn with_atlas(atlas: GlyphAtlas, settings: Settings, initial: Option<String>) -> Self {
         let models = DRAWABLE_SIDES
             .iter()
             .filter_map(|&s| DieModel::new(s).map(|m| (s, m)))
@@ -180,7 +170,6 @@ impl DiceApp {
             queue.push_back(text);
         }
         Self {
-            presets,
             rng: rand::rng(),
             models,
             atlas,
@@ -264,7 +253,7 @@ impl DiceApp {
         let Some(text) = self.queue.pop_front() else {
             return;
         };
-        match roll_input(&text, &self.presets, &mut self.rng) {
+        match roll_input(&text, &mut self.rng) {
             Err(message) => self.shown = Shown::Error(message),
             Ok(rolled) if rolled.thrown.is_empty() => {
                 self.table.clear();
@@ -1243,13 +1232,7 @@ mod tests {
 
     fn app(initial: Option<&str>) -> DiceApp {
         let atlas = default_atlas().expect("bundled font rasterizes");
-        let presets = HashMap::from([("attack".to_string(), "d20+5".to_string())]);
-        DiceApp::with_atlas(
-            atlas,
-            Settings::default(),
-            initial.map(str::to_string),
-            presets,
-        )
+        DiceApp::with_atlas(atlas, Settings::default(), initial.map(str::to_string))
     }
 
     fn frame(app: &mut DiceApp, ctx: &egui::Context, width: f32, events: Vec<egui::Event>) {
@@ -1317,19 +1300,19 @@ mod tests {
     }
 
     #[test]
-    fn bad_input_shows_an_error_and_presets_resolve() {
+    fn bad_input_shows_an_error_and_input_is_trimmed() {
         let ctx = egui::Context::default();
         let mut app = app(Some("not dice"));
         frame(&mut app, &ctx, 960.0, Vec::new());
         assert!(matches!(app.shown, Shown::Error(_)));
         frame(&mut app, &ctx, 960.0, Vec::new());
 
-        app.request_roll("  Attack ");
+        app.request_roll("  d20+5 ");
         frame(&mut app, &ctx, 960.0, Vec::new());
         skip_animation(&mut app);
         frame(&mut app, &ctx, 960.0, Vec::new());
         assert!(matches!(app.shown, Shown::Result(_)));
-        assert_eq!(app.last.as_deref(), Some("Attack"));
+        assert_eq!(app.last.as_deref(), Some("d20+5"));
 
         app.request_roll("   ");
         assert!(app.queue.is_empty(), "blank input is ignored");

@@ -15,8 +15,6 @@
   distribution-process change.
 - Do not edit `Cargo.lock` by hand. Regenerate it through Cargo when dependency
   changes require it.
-- Treat `~/.config/roll/presets.toml` as user data: code must tolerate a
-  missing file and avoid destructive changes to it.
 - Keep the MSRV (Rust 1.88, `rust-toolchain.toml`). Several GUI crates are held
   back for it (eframe/egui 0.33, egui-wgpu 0.33, rapier3d 0.32); check
   `rust-version` before bumping them.

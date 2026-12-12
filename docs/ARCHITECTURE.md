@@ -12,7 +12,6 @@ desktop app.
 | `src/lib.rs` | Dice-expression parsing, random rolling, analytical statistics, exact and simulated probability, distribution rendering, and unit tests. |
 | `src/main.rs` | The `roll` executable: Clap argument parsing, command routing, and REPL. |
 | `src/bin/roll-dice.rs` | The `roll-dice` executable: opens the 3D window; a GUI program on Windows, so no console opens. |
-| `src/presets.rs` | Named-preset persistence. |
 | `src/tui/mod.rs` | Terminal setup/teardown (raw mode, mouse capture) and the TUI event loop. |
 | `src/tui/app.rs` | TUI state: prompt and dice pool, roll queue, throw animation, tumbling total, result, history, and theme choices. |
 | `src/tui/event.rs` | Keyboard and mouse handling and state transitions. |
@@ -20,7 +19,7 @@ desktop app.
 | `src/tui/ascii3d.rs` | Software renderer that draws the dice tray as shaded, coloured ASCII. |
 | `src/tui/ui.rs` | Ratatui rendering of the prompt and controls, tray, centred result, button row, and history overlay. |
 | `src/tui/theme.rs` | TUI colours, matching the 3D window's dark and light modes. |
-| `src/dice3d/mod.rs` | `--3d` entry point: window options, preset resolution, rolling with `roll_detailed()`, terminal output, and choosing which dice are thrown. |
+| `src/dice3d/mod.rs` | `--3d` entry point: window options, rolling with `roll_detailed()`, terminal output, and choosing which dice are thrown. |
 | `src/dice3d/app.rs` | egui application: prompt, tray, centred result, dice button row, history and theme panels, keyboard shortcuts, roll queue, and animation playback. |
 | `src/dice3d/pool.rs` | Building a roll one die at a time in the prompt text (add or remove dice, advantage, bonus), and the tumbling total shown while dice roll; shared by the window and the TUI. |
 | `src/dice3d/geometry.rs` | Polyhedral die models (d4–d20), faces, label placement, and label steering so a chosen face shows a chosen value. |
@@ -28,7 +27,7 @@ desktop app.
 | `src/dice3d/render.rs` | wgpu pipelines inside egui's render pass, glyph atlas for die numbers, and per-frame scene building. |
 | `src/dice3d/shader.wgsl` | Shaders for the felt, contact shadows, dice bodies, and numbers. |
 
-The TUI, the 3D window and presets are library modules so both executables
+The TUI and the 3D window are library modules so both executables
 share them. They are `#[doc(hidden)]` and not part of the stable library API.
 `build.rs` embeds the Windows icon, and `packaging/` holds the icon and the
 macOS and Linux launcher files (see `docs/RELEASING.md`).
@@ -37,9 +36,8 @@ macOS and Linux launcher files (see `docs/RELEASING.md`).
 
 ```text
 CLI arguments
-  -> preset resolution (when applicable)
   -> parse_expr()
-  -> normal roll | probability | distribution | REPL | preset management | TUI | 3D window
+  -> normal roll | probability | distribution | REPL | TUI | 3D window
 ```
 
 Normal rolls use `roll_verbose()` for output or `roll_value()` where only a
@@ -54,8 +52,8 @@ writes it back, so a typed expression and a clicked pool are the same thing.
 Space, Enter or a click on the tray throws the prompt.
 
 The 3D window keeps Rust as the source of truth. A roll request from the
-prompt, the last roll or the history goes through `roll_input()`, which resolves
-presets, calls `roll_detailed()`, and prints the result. `physics::throw()` then
+prompt, the last roll or the history goes through `roll_input()`, which parses
+the input, calls `roll_detailed()`, and prints the result. `physics::throw()` then
 simulates the tumble in a rapier3d world sized to the tray and records every
 frame. The face each die lands on is read from the final frame, and
 `DieModel::steered_values()` swaps two labels on that die so the top face shows
@@ -69,7 +67,7 @@ felt, shadows, bodies, and numbers sampled from a glyph atlas rasterised at
 start-up from egui's built-in font. Windowing and GPU libraries are loaded at
 run time, so building needs no system packages and non-window commands run
 without a display. Theme settings are saved through eframe's persistence in the
-platform data directory, never in `presets.toml`.
+platform data directory.
 
 The TUI mirrors the window in the terminal. It rolls through `roll_quiet()`
 (the same as `roll_input()` without printing, since the screen is in raw mode),
@@ -89,13 +87,6 @@ face's number. Rolls are printed to the terminal after the TUI closes.
 - `ParseError`: typed parser failure that implements `Display` and `Error`.
 - `DetailedRoll` / `RollAttempt` / `DieRoll`: every die from `roll_detailed()`,
   with kept/dropped flags and both advantage attempts.
-
-## Persistence boundary
-
-Named presets are stored outside the repository in
-`~/.config/roll/presets.toml`. Application code must treat that file as user
-data: it may not exist, may be malformed, and must not be overwritten except
-through explicit preset-management commands.
 
 ## Change boundaries
 

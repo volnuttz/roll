@@ -5,6 +5,28 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Removed
+
+- Named presets: the `--save`, `--list` and `--delete` options, and reading
+  `~/.config/roll/presets.toml`. Preset names are no longer accepted by
+  `roll`, `--tui`, `--3d` or `roll-dice`.
+- The `-n` / `--times` option.
+
+### Changed
+
+- **Breaking:** the `--json` documents have new shapes (see the README):
+  - A roll gives its `total` and every die in `attempts` (both attempts for
+    advantage or disadvantage, with dropped dice marked `"kept": false`),
+    instead of a `rolls` array with a text `breakdown`.
+  - A distribution is a `distribution` array of `{total, count, probability}`
+    rows in total order, instead of a `counts` object keyed by strings.
+  - A probability `query` is `{operator, value}` or `{operator, min, max}`,
+    instead of `{operator, bounds}`, and `percent` is gone.
+  - `stats` and `simulations` are left out rather than `null` when they do
+    not apply.
+- An invalid expression now exits with status 1. With `--json` it prints
+  `{"error": "..."}`.
+
 ### Added
 
 - `roll-dice`, a second executable that opens the 3D dice window directly, for

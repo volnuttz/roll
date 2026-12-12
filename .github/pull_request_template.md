@@ -11,5 +11,5 @@ Describe the behavior changed and why.
 
 ## Compatibility
 
-Note any effect on dice syntax, CLI flags, presets, supported platforms, or the
+Note any effect on dice syntax, CLI flags, supported platforms, or the
 MSRV. Write “none” when there is no compatibility impact.

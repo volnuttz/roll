@@ -10,7 +10,7 @@
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let initial = (!args.is_empty()).then(|| args.join(" "));
-    if let Err(e) = roll::dice3d::run(initial, roll::presets::load().presets) {
+    if let Err(e) = roll::dice3d::run(initial) {
         eprintln!("3D dice error: {e}");
         std::process::exit(1);
     }

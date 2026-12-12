@@ -55,12 +55,11 @@ coverage target.
   modules, and include a screenshot in the pull request for visual changes.
 - Document user-visible behavior in `README.md` and use
   `docs/DICE-SYNTAX.md` for expression-language changes.
-- Avoid committing user preset files, build output, credentials, or generated
+- Avoid committing build output, credentials, or generated
   release archives.
 
 ## Issues and pull requests
 
 Describe the user-facing behavior, include representative dice expressions or
-terminal output where helpful, and call out any effect on probability mode or
-saved presets. See `AGENTS.md` and `.agents/skills/rust-cli/SKILL.md` for the
+terminal output where helpful, and call out any effect on probability mode. See `AGENTS.md` and `.agents/skills/rust-cli/SKILL.md` for the
 repository’s agent-oriented implementation guidance.

@@ -21,4 +21,4 @@ body:
     id: compatibility
     attributes:
       label: Compatibility considerations
-      description: Note possible syntax, flag, preset, or platform effects.
+      description: Note possible syntax, flag, or platform effects.

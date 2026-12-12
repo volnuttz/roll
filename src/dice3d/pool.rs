@@ -2,7 +2,7 @@
 //!
 //! The pool lives in the expression box as plain text: each function takes the
 //! current text and returns the new one, so typing and clicking stay in step.
-//! Text that does not parse as dice (such as a preset name) is replaced.
+//! Text that does not parse as dice is replaced.
 
 use crate::{DiceExpr, DiceGroup, Keep, Modifier, parse_expr};
 

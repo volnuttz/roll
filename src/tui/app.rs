@@ -53,7 +53,6 @@ pub struct HistoryEntry {
 }
 
 pub struct App {
-    presets: HashMap<String, String>,
     rng: StdRng,
     models: HashMap<u32, DieModel>,
     pub settings: Settings,
@@ -88,15 +87,13 @@ pub struct App {
 }
 
 impl App {
-    /// `presets` maps lower-case preset names to expressions. `initial` is
-    /// rolled on the first [`App::advance`].
-    pub fn new(initial: Option<&str>, presets: HashMap<String, String>, rng: StdRng) -> Self {
+    /// `initial` is rolled on the first [`App::advance`].
+    pub fn new(initial: Option<&str>, rng: StdRng) -> Self {
         let models = DRAWABLE_SIDES
             .iter()
             .filter_map(|&s| DieModel::new(s).map(|m| (s, m)))
             .collect();
         let mut app = Self {
-            presets,
             rng,
             models,
             settings: Settings::default(),
@@ -190,7 +187,7 @@ impl App {
         let Some(text) = self.queue.pop_front() else {
             return;
         };
-        match roll_quiet(&text, &self.presets, &mut self.rng) {
+        match roll_quiet(&text, &mut self.rng) {
             Err(message) => self.shown = Shown::Error(message),
             Ok(rolled) => {
                 self.log.push(summary(&rolled));
@@ -526,8 +523,7 @@ pub(crate) mod tests {
     use std::time::Duration;
 
     pub(crate) fn app(initial: Option<&str>) -> App {
-        let presets = HashMap::from([("attack".to_string(), "d20+5".to_string())]);
-        App::new(initial, presets, StdRng::seed_from_u64(9))
+        App::new(initial, StdRng::seed_from_u64(9))
     }
 
     /// Jump an in-flight throw to its last recorded frame.
@@ -572,14 +568,14 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn errors_presets_and_undrawable_dice() {
+    fn errors_and_undrawable_dice() {
         let mut app = app(None);
         app.request_roll("2x9");
         app.advance();
         assert!(matches!(app.shown, Shown::Error(_)));
         assert!(app.history.is_empty());
 
-        app.request_roll("Attack");
+        app.request_roll("d20+5");
         app.advance();
         skip_animation(&mut app);
         app.advance();
