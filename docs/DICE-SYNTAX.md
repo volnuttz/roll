@@ -51,6 +51,9 @@ For example, `4d6kh3` is the common ability-score roll. Keep counts are parsed
 as unsigned integers. A count of zero keeps no dice; a count larger than the
 number rolled keeps every die in that group.
 
+Roll output lists every die in roll order and marks the dropped ones with
+tildes, so `4d6kh3` can print `4d6kh3 => [6, ~2~, 5, 3] = 14`.
+
 ## Probability modes
 
 `roll --prob-ge <target>` calculates the chance of meeting or exceeding a target.

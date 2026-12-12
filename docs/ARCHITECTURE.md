@@ -85,8 +85,10 @@ CLI arguments
   -> normal roll | probability | distribution | REPL | TUI | 3D window
 ```
 
-Normal rolls use `roll_verbose()` (a `VerboseRoll`) for output or `roll_value()` where only a
-total is needed. `roll_stats()` supplies analytical minimum, maximum, and mean
+Normal rolls use `roll_detailed()` for output, formatted by
+`shared::session::breakdown` (dropped dice as `~1~`, with ANSI styling when
+stdout is a terminal), or `roll_value()` where only a total is needed.
+Library users get the same plain notation from `roll_verbose()`. `roll_stats()` supplies analytical minimum, maximum, and mean
 (used by the 3D window, and available to library users).
 Probability requests use `exact_query_probability()` when supported, otherwise
 `estimate_query_probability()`, and print the `ProbabilityQuery` with its

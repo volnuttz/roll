@@ -50,7 +50,7 @@ pub(crate) fn summary(rolled: &Rolled) -> String {
     format!(
         "{} => {} = {}",
         rolled.expression,
-        breakdown(&rolled.roll, rolled.flat_bonus),
+        breakdown(&rolled.roll, rolled.flat_bonus, Style::Plain),
         rolled.roll.total
     )
 }
@@ -78,29 +78,63 @@ pub(crate) fn roll_quiet(input: &str, rng: &mut impl rand::Rng) -> Result<Rolled
     })
 }
 
-/// Terminal breakdown such as `[6, 4, 3, (1)] + [2]`, dropped dice in parentheses.
-fn breakdown(roll: &DetailedRoll, flat_bonus: i64) -> String {
+/// How [`breakdown`] marks dropped dice and the losing attempt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Style {
+    /// Plain text: dropped dice between tildes, `~1~`.
+    Plain,
+    /// The tildes plus ANSI styles: dropped dice dimmed and struck through,
+    /// the losing advantage or disadvantage attempt dimmed.
+    Ansi,
+}
+
+impl Style {
+    /// [`Style::Ansi`] when stdout is a terminal and `NO_COLOR` is unset.
+    pub(crate) fn for_stdout() -> Self {
+        use std::io::IsTerminal as _;
+        let no_color = std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
+        if std::io::stdout().is_terminal() && !no_color {
+            Self::Ansi
+        } else {
+            Self::Plain
+        }
+    }
+}
+
+/// Terminal breakdown such as `[6, ~1~, 4, 3] + [2] (+1)`: every die in roll
+/// order, dropped dice between tildes, attempts joined by `vs`.
+pub(crate) fn breakdown(roll: &DetailedRoll, flat_bonus: i64, style: Style) -> String {
+    let ansi = style == Style::Ansi;
     let attempts: Vec<String> = roll
         .attempts
         .iter()
-        .map(|attempt| {
+        .enumerate()
+        .map(|(index, attempt)| {
+            let lost = roll.attempts.len() > 1 && index != roll.chosen;
             let mut groups: Vec<Vec<String>> = Vec::new();
             for die in &attempt.dice {
                 if groups.len() <= die.group {
                     groups.resize(die.group + 1, Vec::new());
                 }
-                let value = if die.kept {
-                    die.value.to_string()
-                } else {
-                    format!("({})", die.value)
+                let value = match (die.kept, ansi, lost) {
+                    (true, _, _) => die.value.to_string(),
+                    (false, false, _) => format!("~{}~", die.value),
+                    // Inside a dimmed attempt only the strike-through changes.
+                    (false, true, true) => format!("\x1b[9m~{}~\x1b[29m", die.value),
+                    (false, true, false) => format!("\x1b[2;9m~{}~\x1b[22;29m", die.value),
                 };
                 groups[die.group].push(value);
             }
-            groups
+            let text = groups
                 .iter()
                 .map(|g| format!("[{}]", g.join(", ")))
                 .collect::<Vec<_>>()
-                .join(" + ")
+                .join(" + ");
+            if ansi && lost {
+                format!("\x1b[2m{text}\x1b[22m")
+            } else {
+                text
+            }
         })
         .collect();
     let mut out = attempts.join(" vs ");
@@ -181,10 +215,32 @@ mod tests {
     fn breakdown_marks_dropped_dice_and_attempts() {
         let expr = parse_expr("adv 4d6kh3+2").unwrap();
         let roll = roll_detailed(&expr, &mut StdRng::seed_from_u64(1));
-        let text = breakdown(&roll, expr.flat_bonus);
+        let text = breakdown(&roll, expr.flat_bonus, Style::Plain);
         assert_eq!(text.matches(" vs ").count(), 1);
-        assert_eq!(text.matches('(').count(), 3); // one dropped die per attempt + bonus
+        assert_eq!(text.matches('~').count(), 4); // one dropped die per attempt
+        assert_eq!(text.matches(", ").count(), 6); // all four dice per attempt
         assert!(text.ends_with("(+2)"));
+        assert!(!text.contains('\x1b'));
+    }
+
+    #[test]
+    fn ansi_breakdown_dims_dropped_dice_and_losing_attempt() {
+        let expr = parse_expr("adv 4d6kh3").unwrap();
+        let roll = roll_detailed(&expr, &mut StdRng::seed_from_u64(1));
+        let text = breakdown(&roll, 0, Style::Ansi);
+        assert_eq!(text.matches("\x1b[2m").count(), 1); // the losing attempt
+        assert_eq!(text.matches("~\x1b[").count(), 2); // each dropped die is reset
+        let plain = breakdown(&roll, 0, Style::Plain);
+        let mut stripped = String::new();
+        let mut chars = text.chars();
+        while let Some(c) = chars.next() {
+            if c == '\x1b' {
+                chars.by_ref().find(|&c| c == 'm');
+            } else {
+                stripped.push(c);
+            }
+        }
+        assert_eq!(stripped, plain);
     }
 
     #[test]

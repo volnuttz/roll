@@ -84,9 +84,15 @@ roll --repl
 # > adv d20+5
 # adv 1d20+5 => [18] vs [7] (+5) = 23
 # > 4d6kh3
-# 4d6kh3 => [6, 5, 3] = 14
+# 4d6kh3 => [6, ~2~, 5, 3] = 14
 # > quit
 ```
+
+Every die is shown in the order it was rolled. Dice dropped by `kh`/`kl` are
+written between tildes (`~2~`) and do not count towards the total; in a
+terminal they are also dimmed and struck through, and the losing `adv`/`dis`
+roll is dimmed. Set `NO_COLOR` to turn the styling off; piped output is always
+plain text.
 
 ### Interactive TUI
 
@@ -156,8 +162,8 @@ build a roll in the prompt, then press Space or click the tray to throw it.
 ![Advantage: two d20s, the losing 1 dimmed and the kept 7 counted](docs/images/3d-advantage.png)
 
 `roll` decides every result with the same random number generator as normal
-rolls and prints each one in the terminal, with dice dropped by `kh`/`kl` in
-parentheses. The dice are simulated with real physics and then labelled so the
+rolls and prints each one in the terminal, with dice dropped by `kh`/`kl`
+between tildes. The dice are simulated with real physics and then labelled so the
 faces that land on top show the rolled values. Dice that do not count (dropped
 by a keep rule, or in the losing advantage roll) are dimmed when they settle.
 

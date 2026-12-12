@@ -1,9 +1,10 @@
 //! One expression from the command line: a roll, a probability or a
 //! distribution, printed to stdout.
 
+use crate::shared::session::{Style, breakdown};
 use roll::{
-    ParseError, ProbabilityQuery, VerboseRoll, compute_distribution, estimate_query_probability,
-    exact_query_probability, parse_expr, render_distribution, roll_verbose,
+    ParseError, ProbabilityQuery, compute_distribution, estimate_query_probability,
+    exact_query_probability, parse_expr, render_distribution, roll_detailed,
 };
 
 #[derive(Clone, Copy)]
@@ -48,16 +49,10 @@ pub(crate) fn handle_expression(
             );
         }
     } else {
-        let VerboseRoll {
-            total: result,
-            breakdown: detail,
-            ..
-        } = roll_verbose(&expr, rng);
-        if expr.flat_bonus != 0 {
-            println!("{expr} => {detail} ({:+}) = {result}", expr.flat_bonus);
-        } else {
-            println!("{expr} => {detail} = {result}");
-        }
+        // Every die is shown; dice dropped by kh/kl are marked `~1~`.
+        let roll = roll_detailed(&expr, rng);
+        let detail = breakdown(&roll, expr.flat_bonus, Style::for_stdout());
+        println!("{expr} => {detail} = {}", roll.total);
     }
 
     Ok(())
