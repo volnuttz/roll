@@ -1,6 +1,6 @@
 //! Colours of the TUI, matching the `--gui` window's dark and light modes.
 
-use crate::dice3d::{DICE, TRAYS, ink_for};
+use crate::palette::{DICE, TRAYS, ink_for};
 use ratatui::style::{Color, Style};
 
 /// Theme choices for this session (not saved).

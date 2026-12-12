@@ -1,5 +1,5 @@
 use super::*;
-use crate::dice3d::DICE;
+use crate::palette::DICE;
 use eframe::egui::{Id, Key, Pos2};
 use std::time::Duration;
 

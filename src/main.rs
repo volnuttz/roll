@@ -1,5 +1,13 @@
 #[allow(clippy::pedantic)]
-mod dice3d;
+mod gui;
+#[allow(clippy::pedantic)]
+mod palette;
+#[allow(clippy::pedantic)]
+mod pool;
+#[allow(clippy::pedantic)]
+mod roll_session;
+#[allow(clippy::pedantic)]
+mod sim;
 #[allow(clippy::pedantic)]
 mod tui;
 
@@ -195,7 +203,7 @@ fn run_repl(rng: &mut impl rand::Rng) {
 
 fn run_gui(input: &str) {
     let initial = (!input.is_empty()).then(|| input.to_string());
-    if let Err(e) = dice3d::run(initial) {
+    if let Err(e) = gui::run(initial) {
         eprintln!("3D dice error: {e}");
         std::process::exit(1);
     }

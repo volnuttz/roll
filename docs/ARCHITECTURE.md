@@ -24,20 +24,24 @@ The repository is a Cargo workspace with two published packages:
 | `src/tui/ascii3d.rs` | Software renderer that draws the dice tray as shaded, coloured ASCII. |
 | `src/tui/ui.rs` | Ratatui rendering of the prompt and controls, tray, centred result, button row, and history overlay. |
 | `src/tui/theme.rs` | TUI colours, matching the 3D window's dark and light modes. |
-| `src/dice3d/mod.rs` | `--gui` entry point: window options, rolling with `roll_detailed()`, terminal output, and choosing which dice are thrown. |
-| `src/dice3d/app/mod.rs` | egui application state and transitions: prompt and dice pool, roll queue, animation playback, history, and the dice buttons. |
-| `src/dice3d/app/event.rs` | Keyboard shortcuts for the window. |
-| `src/dice3d/app/ui.rs` | Drawing the window: prompt, tray, centred result, dice button row, and the history and theme panels. |
-| `src/dice3d/app/theme.rs` | Window colours and saved theme settings. |
-| `src/dice3d/app/tests.rs` | Headless tests that drive the window through egui frames. |
-| `src/dice3d/pool.rs` | Building a roll one die at a time in the prompt text (add or remove dice, advantage, bonus), and the tumbling total shown while dice roll; shared by the window and the TUI. |
-| `src/dice3d/geometry.rs` | Polyhedral die models (d4–d20), faces, label placement, and label steering so a chosen face shows a chosen value. |
-| `src/dice3d/physics.rs` | rapier3d throw simulation, recorded ahead of time, and detection of the face that lands on top. |
-| `src/dice3d/render.rs` | wgpu pipelines inside egui's render pass, glyph atlas for die numbers, and per-frame scene building. |
-| `src/dice3d/shader.wgsl` | Shaders for the felt, contact shadows, dice bodies, and numbers. |
+| `src/roll_session.rs` | Rolling for both front ends: parsing, `roll_detailed()`, terminal summary, and choosing which dice are thrown. |
+| `src/pool.rs` | Building a roll one die at a time in the prompt text (add or remove dice, advantage, bonus), and the tumbling total shown while dice roll; shared by the window and the TUI. |
+| `src/palette.rs` | Tray and dice colours offered by both theme panels, and the ink colour that reads on each. |
+| `src/sim/geometry.rs` | Polyhedral die models (d4–d20), faces, label placement, and label steering so a chosen face shows a chosen value. |
+| `src/sim/physics.rs` | rapier3d throw simulation, recorded ahead of time, and detection of the face that lands on top. |
+| `src/gui/mod.rs` | `--gui` entry point: window options. |
+| `src/gui/app/mod.rs` | egui application state and transitions: prompt and dice pool, roll queue, animation playback, history, and the dice buttons. |
+| `src/gui/app/event.rs` | Keyboard shortcuts for the window. |
+| `src/gui/app/ui.rs` | Drawing the window: prompt, tray, centred result, dice button row, and the history and theme panels. |
+| `src/gui/app/theme.rs` | Window colours and saved theme settings. |
+| `src/gui/app/tests.rs` | Headless tests that drive the window through egui frames. |
+| `src/gui/render.rs` | wgpu pipelines inside egui's render pass, glyph atlas for die numbers, and per-frame scene building. |
+| `src/gui/shader.wgsl` | Shaders for the felt, contact shadows, dice bodies, and numbers. |
 
 The TUI and the 3D window are modules of the `roll` executable, not of the
-library.
+library. Neither imports the other: what they share (`sim/`,
+`roll_session.rs`, `pool.rs`, `palette.rs`) sits beside them and depends on
+neither egui, wgpu nor the terminal.
 
 ## roll-core boundaries
 
@@ -71,12 +75,12 @@ Probability requests use `exact_probability()` when supported, otherwise
 `render_distribution()`.
 
 Both front ends build rolls the same way: dice buttons and shortcuts edit the
-prompt text through `dice3d/pool.rs`, which parses it with `parse_expr()` and
+prompt text through `pool.rs`, which parses it with `parse_expr()` and
 writes it back, so a typed expression and a clicked pool are the same thing.
 Space, Enter or a click on the tray throws the prompt.
 
 The 3D window keeps Rust as the source of truth. A roll request from the
-prompt, the last roll or the history goes through `roll_input()`, which parses
+prompt, the last roll or the history goes through `roll_session::roll_input()`, which parses
 the input, calls `roll_detailed()`, and prints the result. `physics::throw()` then
 simulates the tumble in a rapier3d world sized to the tray and records every
 frame. The face each die lands on is read from the final frame, and
@@ -135,5 +139,5 @@ Benchmarks (criterion) cover the hot paths: `crates/roll-core/benches/core.rs`
 for parsing, rolling, exact probability and simulations
 (`cargo bench -p roll-core`), and `benches/physics.rs` for `physics::throw`
 (`cargo bench --bench physics`). The physics lives in the executable, not the
-library, so that benchmark compiles `src/dice3d/geometry.rs` and
+library, so that benchmark compiles `src/sim/geometry.rs` and
 `physics.rs` in directly; keep their `use` paths relative (`super::`).

@@ -13,10 +13,12 @@ mod tests;
 mod theme;
 mod ui;
 
-use super::geometry::{DRAWABLE_SIDES, DieModel};
-use super::physics::{self, Placement, Throw};
 use super::render::{self, GlyphAtlas, Palette};
-use super::{Rolled, ink_for, pool, roll_input};
+use crate::palette::ink_for;
+use crate::pool;
+use crate::roll_session::{Rolled, roll_input};
+use crate::sim::geometry::{DRAWABLE_SIDES, DieModel};
+use crate::sim::physics::{self, Placement, Throw};
 use eframe::egui::{self, Rect, Vec2, vec2};
 use roll::Modifier;
 use std::collections::{HashMap, VecDeque};

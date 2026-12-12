@@ -6,8 +6,8 @@
 //! buffer, and shaded with a character ramp plus a foreground and background
 //! colour. The number on the face that points up is printed on top.
 
-use crate::dice3d::geometry::{DieModel, label_text};
-use crate::dice3d::physics::Placement;
+use crate::sim::geometry::{DieModel, label_text};
+use crate::sim::physics::Placement;
 use rapier3d::glamx::{Vec2, Vec3};
 
 /// Half the visible floor height in world units; the width follows the aspect.
@@ -349,7 +349,7 @@ mod tests {
 
     #[test]
     fn every_die_renders_and_dimmed_dice_are_darker() {
-        for sides in crate::dice3d::geometry::DRAWABLE_SIDES {
+        for sides in crate::sim::geometry::DRAWABLE_SIDES {
             let model = DieModel::new(sides).unwrap();
             let values = model.base_values.clone();
             let place = Placement {

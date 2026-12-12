@@ -9,10 +9,10 @@
 // Their test modules lose their `#[test]` functions here, which leaves the
 // tests' imports unused; most of the geometry goes unused too.
 #[allow(dead_code, unused_imports)]
-#[path = "../src/dice3d/geometry.rs"]
+#[path = "../src/sim/geometry.rs"]
 mod geometry;
 #[allow(dead_code, unused_imports)]
-#[path = "../src/dice3d/physics.rs"]
+#[path = "../src/sim/physics.rs"]
 mod physics;
 
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
