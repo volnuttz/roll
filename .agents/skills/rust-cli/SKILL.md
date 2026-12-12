@@ -5,11 +5,11 @@ description: Implement and validate changes to the rollcli Rust command-line dic
 
 # rollcli Rust development
 
-Use this skill for parser, rolling, probability, CLI, preset, TUI, or 3D
+Use this skill for parser, rolling, probability, CLI, TUI, or 3D
 window work.
 
 1. Identify the affected layer: `src/lib.rs` for core behavior, `src/main.rs`
-   for command-line and preset behavior, `src/tui/` for terminal UI state,
+   for command-line behavior, `src/tui/` for terminal UI state,
    events, and rendering, or `src/dice3d/` for the `--3d` window (app/UI in
    `app.rs`, die models in `geometry.rs`, physics in `physics.rs`, GPU drawing
    in `render.rs` and `shader.wgsl`).

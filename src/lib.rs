@@ -29,7 +29,6 @@ use std::fmt::Write as _;
 #[allow(clippy::pedantic)]
 pub mod dice3d;
 #[doc(hidden)]
-pub mod presets;
 #[doc(hidden)]
 #[allow(clippy::pedantic)]
 pub mod tui;

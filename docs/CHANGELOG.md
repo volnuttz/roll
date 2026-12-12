@@ -7,8 +7,11 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
-- The `--save`, `--list` and `--delete` preset-management options. Presets in
-  `~/.config/roll/presets.toml` still resolve by name; edit that file by hand.
+- Named presets: the `--save`, `--list` and `--delete` options, and reading
+  `~/.config/roll/presets.toml`. Preset names are no longer accepted by
+  `roll`, `--tui`, `--3d` or `roll-dice`.
+- The `-n` / `--times` option. `--json` output still has a `rolls` array, now
+  always with one entry.
 
 ### Added
 

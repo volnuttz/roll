@@ -1,8 +1,8 @@
 # roll
 
 A dice roller for tabletop RPGs. Supports standard dice notation,
-advantage/disadvantage, keep-highest/lowest, exact probability computation, and
-named presets, with a terminal UI and a desktop window of animated 3D dice.
+advantage/disadvantage, keep-highest/lowest, exact probability computation, with
+a terminal UI and a desktop window of animated 3D dice.
 
 Install the `rollcli` package; the command is `roll`.
 
@@ -29,17 +29,6 @@ roll --version
 | `2d6+1d4+3` | Multiple dice groups with a flat bonus |
 | `4d6kh3` | Roll 4d6, keep the highest 3 (D&D ability scores) |
 | `4d6kl1` | Roll 4d6, keep the lowest 1 |
-
-### Rolling multiple times
-
-Use `-n` / `--times` to roll the same expression several times at once:
-
-```
-roll 2d6+3 -n 5
-# #1: 2d6+3 => [4, 2] (+3) = 9
-# #2: 2d6+3 => [6, 1] (+3) = 10
-# ...
-```
 
 ### Theoretical statistics
 
@@ -124,25 +113,6 @@ roll --repl
 # > quit
 ```
 
-### Named presets
-
-Frequently-used expressions can be kept as named presets in
-`~/.config/roll/presets.toml`, a file you edit by hand:
-
-```toml
-[presets]
-attack = "adv d20+7"
-```
-
-```
-roll attack
-# adv 1d20+7 => [17] vs [9] (+7) = 24
-```
-
-Preset names are resolved case-insensitively before the input is parsed as a
-dice expression. Any roll option (`--times`, `--stats`, probability queries, `--dist`)
-works normally with presets.
-
 ### Interactive TUI
 
 Use `--tui` / `-t` for a full-screen terminal version of the 3D dice window,
@@ -151,7 +121,6 @@ drawn in ASCII:
 ```
 roll --tui
 roll adv d20+5 --tui   # rolls the expression as soon as the TUI opens
-roll fireball --tui    # preset names work too
 ```
 
 The screen is kept minimal: a prompt on the top row, the felt tray filling the
@@ -170,7 +139,7 @@ count (dropped by a keep rule, or in the losing advantage roll) are dimmed.
 | `Backspace` | Remove the last die |
 | `Space` / `Enter` | Throw the roll in the prompt |
 | `r` | Throw the last roll again |
-| `/` or `i` | Type an expression or preset name; `Enter` throws it, `Esc` leaves the prompt |
+| `/` or `i` | Type an expression; `Enter` throws it, `Esc` leaves the prompt |
 | `h` | Show or hide the history of this session; `Up` / `Down` pick an entry and `Enter` throws it again |
 | `t` | Switch between dark and light mode |
 | `c` / `C` | Next tray colour / next dice colour |
@@ -191,7 +160,6 @@ Use `--3d` to open a desktop window where 3D dice tumble across a felt tray:
 ```
 roll --3d 2d6+1d20+3
 roll --3d adv d20+5     # both advantage rolls are thrown; the losing die is dimmed
-roll --3d fireball      # preset names work too
 roll --3d               # opens an empty tray
 ```
 
@@ -204,7 +172,7 @@ build a roll in the prompt, then press Space or click the tray to throw it.
 | **adv** / **dis**, or `A` / `D` | Toggle advantage / disadvantage |
 | `+` / `-`, `Backspace` | Change the bonus, remove the last die |
 | `Space`, `Enter`, click the tray or **roll** | Throw the roll |
-| Press `/`, type, press Enter | Throw any expression or preset name |
+| Press `/`, type, press Enter | Throw any expression |
 | Press `R` | Throw the last roll again |
 | `H` or the `≡` icon | Show this session's history; click an entry to throw it again |
 | `T` or the colour dots | Open the theme panel |
@@ -228,8 +196,8 @@ next session.
 
 d4, d6, d8, d10, d12 and d20 are thrown in 3D, up to 30 dice per roll. Other
 sizes, such as d3 or d100, are rolled and counted but only listed as numbers.
-`--3d` cannot be combined with the probability, distribution, JSON, REPL, TUI
-or preset-management options.
+`--3d` cannot be combined with the probability, distribution, JSON, REPL or TUI
+options.
 
 The window is part of every build; no extra features or system packages are
 needed to install `roll`. It draws with the GPU through Vulkan, Metal, DirectX

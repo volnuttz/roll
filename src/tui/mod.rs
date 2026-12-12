@@ -18,7 +18,6 @@ use rand::rngs::StdRng;
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::Rect;
-use std::collections::HashMap;
 use std::io::{self, stdout};
 use std::time::Duration;
 
@@ -52,14 +51,10 @@ impl Drop for TerminalGuard {
 
 // ── Public entry point ───────────────────────────────────────────────────────
 
-/// Run the TUI. `initial` is rolled straight away; `presets` maps preset
-/// names to expressions. Every roll is printed once the screen is restored.
-pub fn run(initial: Option<&str>, presets: HashMap<String, String>) -> io::Result<()> {
-    let presets = presets
-        .into_iter()
-        .map(|(name, expr)| (name.to_lowercase(), expr))
-        .collect();
-    let mut app = App::new(initial, presets, StdRng::from_rng(&mut rand::rng()));
+/// Run the TUI. `initial` is rolled straight away. Every roll is printed once
+/// the screen is restored.
+pub fn run(initial: Option<&str>) -> io::Result<()> {
+    let mut app = App::new(initial, StdRng::from_rng(&mut rand::rng()));
 
     {
         let mut guard = TerminalGuard::new()?;

@@ -1,5 +1,4 @@
 use clap::Parser;
-use roll::presets::load as load_presets;
 use roll::{
     ProbabilityQuery, compute_distribution, dice3d, estimate_query_probability,
     exact_query_probability, parse_expr, render_distribution, roll_stats, roll_verbose, tui,
@@ -14,7 +13,7 @@ use std::io::Write as _;
     about = "Roll dice using TTRPG expressions like '2d10+4' or 'adv d20+5'"
 )]
 struct Cli {
-    /// Dice expression, e.g. "2d10+4", "adv d20+5", "4d6kh3", or a saved preset name
+    /// Dice expression, e.g. "2d10+4", "adv d20+5", "4d6kh3"
     expression: Vec<String>,
 
     /// Show full probability distribution as a histogram
@@ -37,10 +36,6 @@ struct Cli {
     #[arg(long, value_name = "MIN..MAX", value_parser = parse_probability_range, conflicts_with_all = ["prob_ge", "prob_eq", "prob_le"])]
     prob_range: Option<(i64, i64)>,
 
-    /// Roll the expression this many times
-    #[arg(long, short = 'n', default_value_t = 1)]
-    times: u32,
-
     /// Print theoretical min, max, and mean for the expression
     #[arg(long)]
     stats: bool,
@@ -61,7 +56,7 @@ struct Cli {
     #[arg(
         long = "3d",
         conflicts_with_all = [
-            "dist", "prob_ge", "prob_eq", "prob_le", "prob_range", "times",
+            "dist", "prob_ge", "prob_eq", "prob_le", "prob_range",
             "stats", "json", "repl", "tui",
         ]
     )]
@@ -90,7 +85,6 @@ struct HandleOptions {
     dist: bool,
     query: Option<ProbabilityQuery>,
     sims: u64,
-    times: u32,
     show_stats: bool,
     json_output: bool,
 }
@@ -100,7 +94,6 @@ fn handle_expression(input: &str, options: HandleOptions, rng: &mut impl rand::R
         dist,
         query,
         sims,
-        times,
         show_stats,
         json_output,
     } = options;
@@ -162,20 +155,13 @@ fn handle_expression(input: &str, options: HandleOptions, rng: &mut impl rand::R
             );
         }
     } else {
-        let mut rolls = Vec::with_capacity(times as usize);
-        for i in 1..=times {
-            let (result, detail) = roll_verbose(&expr, rng);
-            if json_output {
-                rolls.push(json!({ "number": i, "total": result, "breakdown": detail }));
+        let (result, detail) = roll_verbose(&expr, rng);
+        let rolls = [json!({ "number": 1, "total": result, "breakdown": detail })];
+        if !json_output {
+            if expr.flat_bonus != 0 {
+                println!("{expr} => {detail} ({:+}) = {result}", expr.flat_bonus);
             } else {
-                if times > 1 {
-                    print!("#{i}: ");
-                }
-                if expr.flat_bonus != 0 {
-                    println!("{expr} => {detail} ({:+}) = {result}", expr.flat_bonus);
-                } else {
-                    println!("{expr} => {detail} = {result}");
-                }
+                println!("{expr} => {detail} = {result}");
             }
         }
         if json_output {
@@ -240,7 +226,6 @@ fn run_repl(rng: &mut impl rand::Rng) {
                 dist: false,
                 query: None,
                 sims: sims_from_env(),
-                times: 1,
                 show_stats: false,
                 json_output: false,
             },
@@ -253,7 +238,7 @@ fn run_repl(rng: &mut impl rand::Rng) {
 
 fn run_3d(input: &str) {
     let initial = (!input.is_empty()).then(|| input.to_string());
-    if let Err(e) = dice3d::run(initial, load_presets().presets) {
+    if let Err(e) = dice3d::run(initial) {
         eprintln!("3D dice error: {e}");
         std::process::exit(1);
     }
@@ -299,7 +284,7 @@ fn main() {
         } else {
             Some(input.as_str())
         };
-        if let Err(e) = tui::run(expr, load_presets().presets) {
+        if let Err(e) = tui::run(expr) {
             eprintln!("TUI error: {e}");
             std::process::exit(1);
         }
@@ -314,27 +299,16 @@ fn main() {
     }
 
     if input.is_empty() {
-        eprintln!("Provide a dice expression or preset name. Use --help for usage.");
+        eprintln!("Provide a dice expression. Use --help for usage.");
         std::process::exit(1);
     }
 
-    // Resolve preset names (case-insensitive)
-    let resolved = {
-        let presets = load_presets();
-        presets
-            .presets
-            .get(&input.to_lowercase())
-            .cloned()
-            .unwrap_or_else(|| input.clone())
-    };
-
     handle_expression(
-        &resolved,
+        &input,
         HandleOptions {
             dist: cli.dist,
             query,
             sims,
-            times: cli.times,
             show_stats: cli.stats,
             json_output: cli.json,
         },

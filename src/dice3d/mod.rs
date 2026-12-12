@@ -18,7 +18,6 @@ mod render;
 
 use crate::{DetailedRoll, parse_expr, roll_detailed, roll_stats};
 use eframe::egui;
-use std::collections::HashMap;
 
 /// The application icon, drawn by `packaging/make-icons.py`.
 const ICON_PNG: &[u8] = include_bytes!("../../packaging/roll-dice.png");
@@ -27,8 +26,7 @@ const ICON_PNG: &[u8] = include_bytes!("../../packaging/roll-dice.png");
 const MAX_THROWN_DICE: usize = 30;
 
 /// Open the dice window. `initial` is rolled as soon as the window is ready.
-/// `presets` maps lower-case preset names to expressions.
-pub fn run(initial: Option<String>, presets: HashMap<String, String>) -> Result<(), String> {
+pub fn run(initial: Option<String>) -> Result<(), String> {
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("roll — 3D dice")
         .with_app_id("roll-dice");
@@ -49,7 +47,7 @@ pub fn run(initial: Option<String>, presets: HashMap<String, String>) -> Result<
         "roll",
         options,
         Box::new(move |cc| {
-            let app = app::DiceApp::new(cc, initial, presets)?;
+            let app = app::DiceApp::new(cc, initial)?;
             Ok(Box::new(app))
         }),
     )
@@ -118,13 +116,9 @@ pub(crate) fn ink_for(c: [u8; 3]) -> [u8; 3] {
     }
 }
 
-/// Resolve presets, parse, roll, and print the result to the terminal.
-pub fn roll_input(
-    input: &str,
-    presets: &HashMap<String, String>,
-    rng: &mut impl rand::Rng,
-) -> Result<Rolled, String> {
-    let rolled = roll_quiet(input, presets, rng)?;
+/// Parse, roll, and print the result to the terminal.
+pub fn roll_input(input: &str, rng: &mut impl rand::Rng) -> Result<Rolled, String> {
+    let rolled = roll_quiet(input, rng)?;
     println!("{}", summary(&rolled));
     Ok(rolled)
 }
@@ -140,16 +134,9 @@ pub(crate) fn summary(rolled: &Rolled) -> String {
 }
 
 /// Like [`roll_input`], without printing: for the full-screen TUI.
-pub(crate) fn roll_quiet(
-    input: &str,
-    presets: &HashMap<String, String>,
-    rng: &mut impl rand::Rng,
-) -> Result<Rolled, String> {
+pub(crate) fn roll_quiet(input: &str, rng: &mut impl rand::Rng) -> Result<Rolled, String> {
     let input = input.trim();
-    let resolved = presets
-        .get(&input.to_lowercase())
-        .map_or(input, String::as_str);
-    let expr = parse_expr(resolved).map_err(|e| e.to_string())?;
+    let expr = parse_expr(input).map_err(|e| e.to_string())?;
     let roll = roll_detailed(&expr, rng);
     let (thrown, capped, hidden_sides) = thrown_dice(&roll);
     let stats = roll_stats(&expr);
@@ -281,12 +268,11 @@ mod tests {
     }
 
     #[test]
-    fn roll_input_resolves_presets_and_reports_errors() {
-        let presets = HashMap::from([("fireball".to_string(), "8d6".to_string())]);
+    fn roll_input_rolls_and_reports_errors() {
         let mut rng = StdRng::seed_from_u64(5);
-        let rolled = roll_input("Fireball", &presets, &mut rng).unwrap();
+        let rolled = roll_input(" 8d6 ", &mut rng).unwrap();
         assert_eq!(rolled.expression, "8d6");
         assert_eq!(rolled.thrown.len(), 8);
-        assert!(roll_input("2x9", &presets, &mut rng).is_err());
+        assert!(roll_input("2x9", &mut rng).is_err());
     }
 }
