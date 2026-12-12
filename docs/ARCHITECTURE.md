@@ -10,11 +10,13 @@ The published package is `rollcli`; both the binary and library are named
 | --- | --- |
 | `src/lib.rs` | Dice-expression parsing, random rolling, analytical statistics, exact and simulated probability, distribution rendering, and unit tests. |
 | `src/main.rs` | Clap argument parsing, command routing, REPL, and named-preset persistence. |
-| `src/tui/mod.rs` | Terminal setup/teardown and public TUI entry point. |
-| `src/tui/app.rs` | TUI state, roll history, presets, and distribution data. |
-| `src/tui/event.rs` | Keyboard-event handling and state transitions. |
-| `src/tui/ui.rs` | Ratatui layout and widget rendering. |
-| `src/tui/theme.rs` | Shared terminal colour palette. |
+| `src/tui/mod.rs` | Terminal setup/teardown (raw mode, mouse capture) and the TUI event loop. |
+| `src/tui/app.rs` | TUI state: expression box, roll queue, throw animation, result, history, and theme choices. |
+| `src/tui/event.rs` | Keyboard and mouse handling and state transitions. |
+| `src/tui/layout.rs` | Screen layout shared by drawing and mouse hit-testing. |
+| `src/tui/ascii3d.rs` | Software renderer that draws the dice tray as shaded, coloured ASCII. |
+| `src/tui/ui.rs` | Ratatui rendering of the top bar, tray, history, result, buttons, and theme panel. |
+| `src/tui/theme.rs` | TUI colours, matching the 3D window's dark and light modes. |
 | `src/dice3d/mod.rs` | `--3d` entry point: window options, preset resolution, rolling with `roll_detailed()`, terminal output, and choosing which dice are thrown. |
 | `src/dice3d/app.rs` | egui application: tray, dice buttons, result, history, theme panel, keyboard shortcuts, roll queue, and animation playback. |
 | `src/dice3d/geometry.rs` | Polyhedral die models (d4–d20), faces, label placement, and label steering so a chosen face shows a chosen value. |
@@ -54,6 +56,14 @@ start-up from egui's built-in font. Windowing and GPU libraries are loaded at
 run time, so building needs no system packages and non-window commands run
 without a display. Theme settings are saved through eframe's persistence in the
 platform data directory, never in `presets.toml`.
+
+The TUI mirrors the window in the terminal. It rolls through `roll_quiet()`
+(the same as `roll_input()` without printing, since the screen is in raw mode),
+throws with `physics::throw()` on a floor shaped like the terminal tray, and
+steers labels the same way. `tui/ascii3d.rs` then projects the die models with
+a perspective camera, rasterises their faces into a depth-buffered grid of
+cells, shades each face with a character ramp and colours, and prints the top
+face's number. Rolls are printed to the terminal after the TUI closes.
 
 ## Core types
 

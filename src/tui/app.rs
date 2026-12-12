@@ -1,179 +1,430 @@
-use roll::{
-    DiceExpr, RollStats, compute_distribution, estimate_probability, exact_probability, parse_expr,
-    roll_stats, roll_verbose,
-};
-use std::collections::BTreeMap;
+//! TUI state: expression box, roll queue, throw animation, result and history.
+//!
+//! Works like the `--3d` window: every roll goes through the same
+//! `roll_quiet()` and is thrown with the same physics, then drawn as ASCII.
+
+use super::ascii3d::{self, DieView};
+use super::theme::Settings;
+use crate::dice3d::geometry::{DRAWABLE_SIDES, DieModel};
+use crate::dice3d::physics::{self, Placement, Throw};
+use crate::dice3d::{DICE, Rolled, TRAYS, roll_quiet, summary};
+use rand::rngs::StdRng;
+use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
-
-// ── App mode ─────────────────────────────────────────────────────────────────
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Screen {
-    Roller,
-    History,
-    Help,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RollerFocus {
-    Input,
-    Presets,
-}
-
-// ── Roll history entry ───────────────────────────────────────────────────────
-
-#[derive(Clone)]
-#[allow(dead_code)]
-pub struct RollEntry {
-    pub expression: String,
-    pub total: i64,
-    pub breakdown: String,
-    pub stats: RollStats,
-    pub timestamp: Instant,
-    /// The kept dice per group, for nat/min/max coloring.
-    pub kept_dice: Vec<Vec<u32>>,
-    /// The sides of each dice group (parallel to kept_dice).
-    pub group_sides: Vec<u32>,
-    /// Whether this was a "natural" max (all dice rolled their maximum).
-    pub is_nat_max: bool,
-    /// Whether this was a "natural" min (all dice rolled 1).
-    pub is_nat_min: bool,
-}
-
-// ── Distribution data ────────────────────────────────────────────────────────
-
-pub struct DistData {
-    pub expr_str: String,
-    pub counts: BTreeMap<i64, u64>,
-    pub target: Option<i64>,
-    pub target_prob: Option<f64>,
-}
-
-// ── Preset entry ─────────────────────────────────────────────────────────────
-
-#[derive(Clone)]
-pub struct PresetEntry {
-    pub name: String,
-    pub expression: String,
-}
-
-// ── Application state ────────────────────────────────────────────────────────
-
-pub struct App {
-    pub screen: Screen,
-    pub prev_screen: Screen,
-    pub input: String,
-    pub cursor_pos: usize,
-    pub roll_history: Vec<RollEntry>,
-    pub input_history: Vec<String>,
-    pub input_history_idx: Option<usize>,
-    pub error_msg: Option<String>,
-    pub should_quit: bool,
-
-    // Distribution view
-    pub dist: Option<DistData>,
-
-    // Preset view
-    pub presets: Vec<PresetEntry>,
-    pub preset_selected: usize,
-    pub preset_confirm_delete: bool,
-
-    // Roller focus (input vs presets sidebar)
-    pub roller_focus: RollerFocus,
-
-    // History scroll
-    pub history_scroll: usize,
-
-    // Config
-    pub sims: u64,
-}
 
 const MAX_HISTORY: usize = 50;
 
+/// Where key presses go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Focus {
+    /// Shortcuts roll dice.
+    Tray,
+    /// Typing an expression.
+    Input,
+    /// The theme panel is open.
+    Theme,
+}
+
+/// Rows of the theme panel, chosen with the arrow keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThemeRow {
+    Mode,
+    Tray,
+    Dice,
+    Reset,
+}
+
+const THEME_ROWS: [ThemeRow; 4] = [
+    ThemeRow::Mode,
+    ThemeRow::Tray,
+    ThemeRow::Dice,
+    ThemeRow::Reset,
+];
+
+/// A die lying on (or flying over) the tray.
+pub struct TableDie {
+    pub sides: u32,
+    pub values: Vec<u32>,
+    pub counts: bool,
+}
+
+pub struct Animation {
+    pub rolled: Rolled,
+    pub dice: Vec<TableDie>,
+    pub throw: Throw,
+    pub scale: f32,
+    pub started: Instant,
+}
+
+pub enum Shown {
+    Idle,
+    Result(Rolled),
+    Error(String),
+}
+
+pub struct HistoryEntry {
+    pub input: String,
+    pub expression: String,
+    pub total: i64,
+}
+
+pub struct App {
+    presets: HashMap<String, String>,
+    rng: StdRng,
+    models: HashMap<u32, DieModel>,
+    pub settings: Settings,
+    pub focus: Focus,
+    pub theme_row: ThemeRow,
+    pub input: String,
+    /// Byte offset of the cursor in `input`.
+    pub cursor: usize,
+    /// The whole input is selected: typing replaces it.
+    pub selected: bool,
+    input_history: Vec<String>,
+    input_history_idx: Option<usize>,
+    last: Option<String>,
+    queue: VecDeque<String>,
+    pub animation: Option<Animation>,
+    pub table: Vec<(TableDie, Placement)>,
+    pub table_scale: f32,
+    pub shown: Shown,
+    /// Newest first.
+    pub history: Vec<HistoryEntry>,
+    pub history_selected: Option<usize>,
+    /// Size of the felt in cells, which sets the shape of the throw.
+    pub tray_cells: (u16, u16),
+    /// Last mouse position, for hover highlights.
+    pub hover: Option<(u16, u16)>,
+    /// Terminal summary of each roll, printed after the TUI closes.
+    pub log: Vec<String>,
+    pub should_quit: bool,
+}
+
 impl App {
-    pub fn new(initial_expr: Option<&str>, sims: u64) -> Self {
+    /// `presets` maps lower-case preset names to expressions. `initial` is
+    /// rolled on the first [`App::advance`].
+    pub fn new(initial: Option<&str>, presets: HashMap<String, String>, rng: StdRng) -> Self {
+        let models = DRAWABLE_SIDES
+            .iter()
+            .filter_map(|&s| DieModel::new(s).map(|m| (s, m)))
+            .collect();
         let mut app = Self {
-            screen: Screen::Roller,
-            prev_screen: Screen::Roller,
+            presets,
+            rng,
+            models,
+            settings: Settings::default(),
+            focus: Focus::Tray,
+            theme_row: ThemeRow::Mode,
             input: String::new(),
-            cursor_pos: 0,
-            roll_history: Vec::new(),
+            cursor: 0,
+            selected: false,
             input_history: Vec::new(),
             input_history_idx: None,
-            error_msg: None,
+            last: None,
+            queue: VecDeque::new(),
+            animation: None,
+            table: Vec::new(),
+            table_scale: 1.0,
+            shown: Shown::Idle,
+            history: Vec::new(),
+            history_selected: None,
+            tray_cells: (72, 20),
+            hover: None,
+            log: Vec::new(),
             should_quit: false,
-            dist: None,
-            presets: Vec::new(),
-            preset_selected: 0,
-            preset_confirm_delete: false,
-            roller_focus: RollerFocus::Input,
-            history_scroll: 0,
-            sims,
         };
-        if let Some(expr) = initial_expr {
-            app.input = expr.to_string();
-            app.cursor_pos = expr.len();
+        if let Some(text) = initial.map(str::trim).filter(|t| !t.is_empty()) {
+            app.input = text.to_string();
+            app.cursor = app.input.len();
+            app.request_roll(text);
         }
         app
+    }
+
+    // ── Rolling ──────────────────────────────────────────────────────────────
+
+    /// Queue a roll; it starts once the tray is free.
+    pub fn request_roll(&mut self, text: &str) {
+        let text = text.trim();
+        if !text.is_empty() {
+            self.last = Some(text.to_string());
+            self.queue.push_back(text.to_string());
+        }
+    }
+
+    /// Roll the expression box.
+    pub fn submit_input(&mut self) {
+        let text = self.input.trim().to_string();
+        if text.is_empty() {
+            return;
+        }
+        if self.input_history.last() != Some(&text) {
+            self.input_history.push(text.clone());
+        }
+        self.input_history_idx = None;
+        self.selected = false;
+        self.request_roll(&text);
+        self.focus = Focus::Tray;
+    }
+
+    pub fn reroll(&mut self) {
+        if let Some(last) = self.last.clone() {
+            self.request_roll(&last);
+        }
+    }
+
+    pub fn roll_history_entry(&mut self, index: usize) {
+        if let Some(entry) = self.history.get(index) {
+            let input = entry.input.clone();
+            self.request_roll(&input);
+        }
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.animation.is_some() || !self.queue.is_empty()
+    }
+
+    /// Finish a throw that has played out and start the next queued roll.
+    pub fn advance(&mut self) {
+        if let Some(anim) = &self.animation {
+            if current_frame(anim) < anim.throw.frames.len() {
+                return;
+            }
+            if let Some(anim) = self.animation.take() {
+                let last = anim.throw.last().to_vec();
+                self.table = anim.dice.into_iter().zip(last).collect();
+                self.table_scale = anim.scale;
+                self.finish(anim.rolled);
+            }
+        }
+        let Some(text) = self.queue.pop_front() else {
+            return;
+        };
+        match roll_quiet(&text, &self.presets, &mut self.rng) {
+            Err(message) => self.shown = Shown::Error(message),
+            Ok(rolled) => {
+                self.log.push(summary(&rolled));
+                if rolled.thrown.is_empty() {
+                    self.table.clear();
+                    self.finish(rolled);
+                } else {
+                    self.start_animation(rolled);
+                }
+            }
+        }
+    }
+
+    fn start_animation(&mut self, rolled: Rolled) {
+        let (cols, rows) = self.tray_cells;
+        let half = ascii3d::half_extent(cols, rows) * 0.94;
+        let scale = die_scale(rolled.thrown.len(), half);
+        let models: Vec<&DieModel> = rolled
+            .thrown
+            .iter()
+            .filter_map(|t| self.models.get(&t.sides))
+            .collect();
+        let throw = physics::throw(&models, scale, half, &mut self.rng);
+        let dice = rolled
+            .thrown
+            .iter()
+            .zip(&models)
+            .zip(&throw.top_owners)
+            .map(|((t, model), &top)| TableDie {
+                sides: t.sides,
+                values: model.steered_values(top, t.value),
+                counts: t.counts,
+            })
+            .collect();
+        self.table.clear();
+        self.shown = Shown::Idle;
+        self.animation = Some(Animation {
+            rolled,
+            dice,
+            throw,
+            scale,
+            started: Instant::now(),
+        });
+    }
+
+    fn finish(&mut self, rolled: Rolled) {
+        self.history.insert(
+            0,
+            HistoryEntry {
+                input: rolled.input.clone(),
+                expression: rolled.expression.clone(),
+                total: rolled.roll.total,
+            },
+        );
+        self.history.truncate(MAX_HISTORY);
+        self.history_selected = self
+            .history_selected
+            .map(|i| (i + 1).min(self.history.len() - 1));
+        self.shown = Shown::Result(rolled);
+    }
+
+    /// The dice to draw this frame.
+    pub fn dice_views(&self) -> Vec<DieView<'_>> {
+        if let Some(anim) = &self.animation {
+            let f = current_frame(anim).min(anim.throw.frames.len().saturating_sub(1));
+            let Some(frame) = anim.throw.frames.get(f) else {
+                return Vec::new();
+            };
+            anim.dice
+                .iter()
+                .zip(frame)
+                .filter_map(|(die, placement)| {
+                    Some(DieView {
+                        model: self.models.get(&die.sides)?,
+                        values: &die.values,
+                        placement: *placement,
+                        scale: anim.scale,
+                        tint: 1.0,
+                    })
+                })
+                .collect()
+        } else {
+            self.table
+                .iter()
+                .filter_map(|(die, placement)| {
+                    Some(DieView {
+                        model: self.models.get(&die.sides)?,
+                        values: &die.values,
+                        placement: *placement,
+                        scale: self.table_scale,
+                        tint: if die.counts { 1.0 } else { 0.5 },
+                    })
+                })
+                .collect()
+        }
+    }
+
+    pub fn palette(&self) -> ascii3d::Palette {
+        ascii3d::Palette {
+            tray: self.settings.tray_rgb(),
+            dice: self.settings.dice_rgb(),
+            ink: self.settings.ink_rgb(),
+        }
+    }
+
+    // ── Focus ────────────────────────────────────────────────────────────────
+
+    /// Start typing, with the current text selected.
+    pub fn focus_input(&mut self) {
+        self.focus = Focus::Input;
+        self.cursor = self.input.len();
+        self.selected = !self.input.is_empty();
+    }
+
+    /// Drop the selection; with `replace`, delete the selected text first.
+    fn take_selection(&mut self, replace: bool) -> bool {
+        let was = std::mem::take(&mut self.selected);
+        if was && replace {
+            self.clear_input();
+        }
+        was
+    }
+
+    pub fn toggle_theme(&mut self) {
+        self.focus = if self.focus == Focus::Theme {
+            Focus::Tray
+        } else {
+            Focus::Theme
+        };
+    }
+
+    // ── Theme panel ──────────────────────────────────────────────────────────
+
+    pub fn theme_move(&mut self, delta: isize) {
+        let i = THEME_ROWS
+            .iter()
+            .position(|r| *r == self.theme_row)
+            .unwrap_or(0);
+        let next = i.saturating_add_signed(delta).min(THEME_ROWS.len() - 1);
+        self.theme_row = THEME_ROWS[next];
+    }
+
+    /// Change the selected row: next or previous colour, or flip the mode.
+    pub fn theme_change(&mut self, delta: isize) {
+        let step =
+            |value: usize, len: usize| (value as isize + delta).rem_euclid(len as isize) as usize;
+        match self.theme_row {
+            ThemeRow::Mode => self.settings.light = !self.settings.light,
+            ThemeRow::Tray => self.settings.tray = step(self.settings.tray, TRAYS.len()),
+            ThemeRow::Dice => self.settings.dice = step(self.settings.dice, DICE.len()),
+            ThemeRow::Reset => self.settings = Settings::default(),
+        }
+    }
+
+    // ── History selection ────────────────────────────────────────────────────
+
+    pub fn history_move(&mut self, delta: isize) {
+        if self.history.is_empty() {
+            return;
+        }
+        self.history_selected = Some(match self.history_selected {
+            None => 0,
+            Some(i) => i.saturating_add_signed(delta).min(self.history.len() - 1),
+        });
     }
 
     // ── Input editing ────────────────────────────────────────────────────────
 
     pub fn insert_char(&mut self, c: char) {
-        self.error_msg = None;
-        self.input.insert(self.cursor_pos, c);
-        self.cursor_pos += c.len_utf8();
+        self.take_selection(true);
+        self.input.insert(self.cursor, c);
+        self.cursor += c.len_utf8();
     }
 
     pub fn delete_char_before(&mut self) {
-        if self.cursor_pos > 0 {
-            let prev = self.input[..self.cursor_pos]
-                .char_indices()
-                .last()
-                .map(|(i, _)| i)
-                .unwrap_or(0);
-            self.input.remove(prev);
-            self.cursor_pos = prev;
+        if self.take_selection(true) {
+            return;
+        }
+        if let Some((i, _)) = self.input[..self.cursor].char_indices().last() {
+            self.input.remove(i);
+            self.cursor = i;
         }
     }
 
     pub fn delete_char_after(&mut self) {
-        if self.cursor_pos < self.input.len() {
-            self.input.remove(self.cursor_pos);
+        if self.take_selection(true) {
+            return;
+        }
+        if self.cursor < self.input.len() {
+            self.input.remove(self.cursor);
         }
     }
 
     pub fn move_cursor_left(&mut self) {
-        if self.cursor_pos > 0 {
-            self.cursor_pos = self.input[..self.cursor_pos]
-                .char_indices()
-                .last()
-                .map(|(i, _)| i)
-                .unwrap_or(0);
+        self.take_selection(false);
+        if let Some((i, _)) = self.input[..self.cursor].char_indices().last() {
+            self.cursor = i;
         }
     }
 
     pub fn move_cursor_right(&mut self) {
-        if self.cursor_pos < self.input.len() {
-            self.cursor_pos = self.input[self.cursor_pos..]
-                .char_indices()
-                .nth(1)
-                .map(|(i, _)| self.cursor_pos + i)
-                .unwrap_or(self.input.len());
+        self.take_selection(false);
+        if let Some(c) = self.input[self.cursor..].chars().next() {
+            self.cursor += c.len_utf8();
         }
     }
 
     pub fn move_cursor_home(&mut self) {
-        self.cursor_pos = 0;
+        self.take_selection(false);
+        self.cursor = 0;
     }
 
     pub fn move_cursor_end(&mut self) {
-        self.cursor_pos = self.input.len();
+        self.take_selection(false);
+        self.cursor = self.input.len();
     }
 
-    // ── Input history navigation ─────────────────────────────────────────────
+    pub fn clear_input(&mut self) {
+        self.selected = false;
+        self.input.clear();
+        self.cursor = 0;
+    }
 
-    pub fn history_up(&mut self) {
+    pub fn input_history_up(&mut self) {
         if self.input_history.is_empty() {
             return;
         }
@@ -182,292 +433,223 @@ impl App {
             Some(0) => return,
             Some(i) => i - 1,
         };
+        self.selected = false;
         self.input_history_idx = Some(idx);
-        self.input = self.input_history[idx].clone();
-        self.cursor_pos = self.input.len();
+        self.input.clone_from(&self.input_history[idx]);
+        self.cursor = self.input.len();
     }
 
-    pub fn history_down(&mut self) {
+    pub fn input_history_down(&mut self) {
         let Some(idx) = self.input_history_idx else {
             return;
         };
         if idx + 1 >= self.input_history.len() {
             self.input_history_idx = None;
-            self.input.clear();
-            self.cursor_pos = 0;
+            self.clear_input();
         } else {
             self.input_history_idx = Some(idx + 1);
-            self.input = self.input_history[idx + 1].clone();
-            self.cursor_pos = self.input.len();
+            self.input.clone_from(&self.input_history[idx + 1]);
+            self.cursor = self.input.len();
         }
-    }
-
-    // ── Rolling ──────────────────────────────────────────────────────────────
-
-    pub fn submit_roll(&mut self) {
-        let input = self.input.trim().to_string();
-        if input.is_empty() {
-            return;
-        }
-
-        // Resolve preset names
-        let resolved = self
-            .presets
-            .iter()
-            .find(|p| p.name.to_lowercase() == input.to_lowercase())
-            .map(|p| p.expression.clone())
-            .unwrap_or_else(|| input.clone());
-
-        let expr = match parse_expr(&resolved) {
-            Ok(e) => e,
-            Err(e) => {
-                self.error_msg = Some(format!("{e}"));
-                return;
-            }
-        };
-
-        let mut rng = rand::rng();
-        let (total, breakdown) = roll_verbose(&expr, &mut rng);
-        let stats = roll_stats(&expr);
-
-        // For nat detection, do an extra roll_once to get kept dice
-        // (roll_verbose doesn't expose them). We use the breakdown from roll_verbose
-        // for display, and parse the kept dice from a separate roll for coloring
-        // of the *displayed* result. Since roll_verbose already consumed the roll,
-        // we parse the kept dice from the breakdown string instead.
-        let (kept_dice, group_sides) = parse_kept_from_breakdown(&breakdown, &expr);
-        let is_nat_max = is_natural_max(&kept_dice, &group_sides);
-        let is_nat_min = is_natural_min(&kept_dice);
-
-        // Auto-compute distribution for the rolled expression
-        let dist_counts = compute_distribution(&expr, self.sims, &mut rng);
-        self.dist = Some(DistData {
-            expr_str: resolved.clone(),
-            counts: dist_counts,
-            target: None,
-            target_prob: None,
-        });
-
-        let entry = RollEntry {
-            expression: resolved,
-            total,
-            breakdown,
-            stats,
-            timestamp: Instant::now(),
-            kept_dice,
-            group_sides,
-            is_nat_max,
-            is_nat_min,
-        };
-
-        self.roll_history.push(entry);
-        if self.roll_history.len() > MAX_HISTORY {
-            self.roll_history.remove(0);
-        }
-
-        // Push to input history (deduplicate consecutive)
-        if self.input_history.last().map(|s| s.as_str()) != Some(&input) {
-            self.input_history.push(input);
-        }
-        self.input_history_idx = None;
-
-        self.input.clear();
-        self.cursor_pos = 0;
-        self.error_msg = None;
-        self.history_scroll = 0;
-    }
-
-    // ── Distribution navigation ───────────────────────────────────────────────
-
-    pub fn dist_set_target(&mut self, target: i64) {
-        if let Some(ref mut dist) = self.dist {
-            let expr = match parse_expr(&dist.expr_str) {
-                Ok(e) => e,
-                Err(_) => return,
-            };
-            let prob = exact_probability(&expr, target).unwrap_or_else(|| {
-                let mut rng = rand::rng();
-                estimate_probability(&expr, target, self.sims, &mut rng)
-            });
-            dist.target = Some(target);
-            dist.target_prob = Some(prob);
-        }
-    }
-
-    pub fn dist_move_target(&mut self, delta: i64) {
-        if let Some(ref dist) = self.dist {
-            let keys: Vec<i64> = dist.counts.keys().copied().collect();
-            if keys.is_empty() {
-                return;
-            }
-            let current = dist.target.unwrap_or_else(|| keys[keys.len() / 2]);
-            let pos = keys.partition_point(|&k| k < current);
-            let new_pos = (pos as i64 + delta).clamp(0, keys.len() as i64 - 1) as usize;
-            let new_target = keys[new_pos];
-            self.dist_set_target(new_target);
-        }
-    }
-
-    // ── Distribution ─────────────────────────────────────────────────────────
-
-    pub fn open_history(&mut self) {
-        self.prev_screen = self.screen;
-        self.screen = Screen::History;
-    }
-
-    pub fn toggle_presets_focus(&mut self) {
-        self.roller_focus = match self.roller_focus {
-            RollerFocus::Input => {
-                self.reload_presets();
-                RollerFocus::Presets
-            }
-            RollerFocus::Presets => {
-                self.preset_confirm_delete = false;
-                RollerFocus::Input
-            }
-        };
-    }
-
-    // ── Presets ──────────────────────────────────────────────────────────────
-
-    pub fn open_presets(&mut self) {
-        self.reload_presets();
-        self.roller_focus = RollerFocus::Presets;
-        self.preset_confirm_delete = false;
-        if self.preset_selected >= self.presets.len() {
-            self.preset_selected = 0;
-        }
-    }
-
-    pub fn reload_presets(&mut self) {
-        let loaded = super::load_presets_list();
-        self.presets = loaded;
-    }
-
-    pub fn preset_select_up(&mut self) {
-        if self.preset_selected > 0 {
-            self.preset_selected -= 1;
-            self.preset_confirm_delete = false;
-        }
-    }
-
-    pub fn preset_select_down(&mut self) {
-        if !self.presets.is_empty() && self.preset_selected < self.presets.len() - 1 {
-            self.preset_selected += 1;
-            self.preset_confirm_delete = false;
-        }
-    }
-
-    pub fn preset_roll_selected(&mut self) {
-        if let Some(preset) = self.presets.get(self.preset_selected) {
-            self.input = preset.expression.clone();
-            self.cursor_pos = self.input.len();
-            self.roller_focus = RollerFocus::Input;
-            self.submit_roll();
-        }
-    }
-
-    pub fn preset_delete_selected(&mut self) {
-        if self.preset_confirm_delete {
-            if let Some(preset) = self.presets.get(self.preset_selected) {
-                super::delete_preset(&preset.name);
-                self.reload_presets();
-                if self.preset_selected >= self.presets.len() && self.preset_selected > 0 {
-                    self.preset_selected -= 1;
-                }
-            }
-            self.preset_confirm_delete = false;
-        } else {
-            self.preset_confirm_delete = true;
-        }
-    }
-
-    // ── Screen navigation ────────────────────────────────────────────────────
-
-    pub fn go_back(&mut self) {
-        self.screen = Screen::Roller;
-        self.prev_screen = Screen::Roller;
-        self.error_msg = None;
-    }
-
-    pub fn toggle_help(&mut self) {
-        if self.screen == Screen::Help {
-            self.go_back();
-        } else {
-            self.prev_screen = self.screen;
-            self.screen = Screen::Help;
-        }
-    }
-
-    // ── History scroll ───────────────────────────────────────────────────────
-
-    pub fn scroll_history_up(&mut self) {
-        if self.history_scroll + 1 < self.roll_history.len() {
-            self.history_scroll += 1;
-        }
-    }
-
-    pub fn scroll_history_down(&mut self) {
-        if self.history_scroll > 0 {
-            self.history_scroll -= 1;
-        }
-    }
-
-    pub fn latest_roll(&self) -> Option<&RollEntry> {
-        self.roll_history.last()
-    }
-
-    /// Returns how many milliseconds ago the latest roll was made (for flash animation).
-    pub fn latest_roll_age_ms(&self) -> Option<u128> {
-        self.roll_history
-            .last()
-            .map(|e| e.timestamp.elapsed().as_millis())
     }
 }
 
-// ── Nat detection helpers ────────────────────────────────────────────────────
-
-/// Parse kept dice values from the breakdown string produced by roll_verbose.
-/// Breakdown looks like "[3, 5] + [2]" or "[17 vs 12]" for adv/dis.
-fn parse_kept_from_breakdown(breakdown: &str, expr: &DiceExpr) -> (Vec<Vec<u32>>, Vec<u32>) {
-    // For advantage/disadvantage with "vs", just parse the first set
-    let working = if breakdown.contains(" vs ") {
-        breakdown.split(" vs ").next().unwrap_or(breakdown)
-    } else {
-        breakdown
-    };
-
-    let mut kept_dice = Vec::new();
-    let group_sides: Vec<u32> = expr.groups.iter().map(|g| g.sides).collect();
-
-    // Split on " + " to get each group's "[x, y, z]"
-    for part in working.split(" + ") {
-        let trimmed = part.trim().trim_start_matches('[').trim_end_matches(']');
-        let dice: Vec<u32> = trimmed
-            .split(',')
-            .filter_map(|s| s.trim().parse().ok())
-            .collect();
-        kept_dice.push(dice);
+/// Size of the dice for a throw of `count` dice: smaller as there are more,
+/// and small enough that the physics can line them all up inside the walls.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss
+)]
+fn die_scale(count: usize, half: rapier3d::glamx::Vec2) -> f32 {
+    let mut scale = 0.9 * (8.0 / count.max(8) as f32).powf(0.35);
+    for _ in 0..20 {
+        // Mirrors the starting grid in `physics::throw`.
+        let spacing = scale * 2.3;
+        let rows = ((half.y * 1.4) / spacing).floor().max(1.0) as usize;
+        let cols = count.div_ceil(rows).max(1);
+        if (cols - 1) as f32 * spacing + scale * 3.0 <= half.x * 2.0 {
+            break;
+        }
+        scale *= 0.9;
     }
-
-    (kept_dice, group_sides)
+    scale
 }
 
-fn is_natural_max(kept_dice: &[Vec<u32>], group_sides: &[u32]) -> bool {
-    if kept_dice.is_empty() {
-        return false;
-    }
-    kept_dice
-        .iter()
-        .zip(group_sides.iter())
-        .all(|(dice, &sides)| !dice.is_empty() && dice.iter().all(|&d| d == sides))
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn current_frame(anim: &Animation) -> usize {
+    (anim.started.elapsed().as_secs_f32() * physics::FPS) as usize
 }
 
-fn is_natural_min(kept_dice: &[Vec<u32>]) -> bool {
-    if kept_dice.is_empty() {
-        return false;
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use rand::SeedableRng;
+    use std::time::Duration;
+
+    pub(crate) fn app(initial: Option<&str>) -> App {
+        let presets = HashMap::from([("attack".to_string(), "d20+5".to_string())]);
+        App::new(initial, presets, StdRng::seed_from_u64(9))
     }
-    kept_dice
-        .iter()
-        .all(|dice| !dice.is_empty() && dice.iter().all(|&d| d == 1))
+
+    /// Jump an in-flight throw to its last recorded frame.
+    pub(crate) fn skip_animation(app: &mut App) {
+        if let Some(anim) = &mut app.animation {
+            let long = Duration::from_secs_f32(anim.throw.frames.len() as f32 / physics::FPS + 1.0);
+            anim.started = Instant::now().checked_sub(long).unwrap_or(anim.started);
+        }
+    }
+
+    #[test]
+    fn initial_roll_animates_then_shows_the_result() {
+        let mut app = app(Some("2d6+3"));
+        assert_eq!(app.input, "2d6+3");
+        app.advance();
+        assert!(app.animation.is_some());
+        assert_eq!(app.dice_views().len(), 2);
+        assert!(matches!(app.shown, Shown::Idle));
+        skip_animation(&mut app);
+        app.advance();
+        assert!(app.animation.is_none());
+        let Shown::Result(rolled) = &app.shown else {
+            panic!("no result");
+        };
+        assert!((5..=15).contains(&rolled.roll.total));
+        assert_eq!(app.table.len(), 2);
+        assert_eq!(app.history.len(), 1);
+        assert_eq!(app.log.len(), 1);
+        assert!(app.log[0].starts_with("2d6+3 => "));
+    }
+
+    #[test]
+    fn advantage_dims_the_losing_die() {
+        let mut app = app(None);
+        app.request_roll("adv d20");
+        app.advance();
+        skip_animation(&mut app);
+        app.advance();
+        let views = app.dice_views();
+        assert_eq!(views.len(), 2);
+        assert_eq!(views.iter().filter(|v| v.tint < 1.0).count(), 1);
+    }
+
+    #[test]
+    fn errors_presets_and_undrawable_dice() {
+        let mut app = app(None);
+        app.request_roll("2x9");
+        app.advance();
+        assert!(matches!(app.shown, Shown::Error(_)));
+        assert!(app.history.is_empty());
+
+        app.request_roll("Attack");
+        app.advance();
+        skip_animation(&mut app);
+        app.advance();
+        assert!(matches!(&app.shown, Shown::Result(r) if r.expression == "1d20+5"));
+
+        app.request_roll("1d3");
+        app.advance();
+        assert!(app.animation.is_none());
+        assert!(app.table.is_empty());
+        assert_eq!(app.history[0].expression, "1d3");
+    }
+
+    #[test]
+    fn rolls_queue_and_history_is_capped() {
+        let mut app = app(None);
+        for _ in 0..55 {
+            app.request_roll("1d3");
+        }
+        assert!(app.is_busy());
+        for _ in 0..55 {
+            app.advance();
+        }
+        assert!(!app.is_busy());
+        assert_eq!(app.history.len(), MAX_HISTORY);
+        app.reroll();
+        app.advance();
+        assert_eq!(app.log.len(), 56);
+    }
+
+    #[test]
+    fn many_dice_fit_a_small_tray() {
+        let half = ascii3d::half_extent(52, 11) * 0.94;
+        assert!(die_scale(30, half) < die_scale(8, half));
+        let mut app = app(None);
+        app.tray_cells = (52, 11);
+        app.request_roll("30d6");
+        app.advance();
+        skip_animation(&mut app);
+        app.advance();
+        assert_eq!(app.table.len(), 30);
+        for (_, placement) in &app.table {
+            assert!(placement.position.x.abs() < half.x + 0.5);
+            assert!(placement.position.y.abs() < half.y + 0.5);
+        }
+    }
+
+    #[test]
+    fn input_editing_and_history() {
+        let mut app = app(None);
+        app.focus_input();
+        for c in "d20+1".chars() {
+            app.insert_char(c);
+        }
+        app.move_cursor_left();
+        app.delete_char_before();
+        assert_eq!(app.input, "d201");
+        app.move_cursor_home();
+        app.delete_char_after();
+        app.move_cursor_end();
+        app.insert_char('!');
+        assert_eq!(app.input, "201!");
+        app.clear_input();
+        app.insert_char('d');
+        app.insert_char('6');
+        app.submit_input();
+        assert_eq!(app.focus, Focus::Tray);
+        app.clear_input();
+        app.input_history_up();
+        assert_eq!(app.input, "d6");
+        app.input_history_down();
+        assert_eq!(app.input, "");
+    }
+
+    #[test]
+    fn typing_replaces_the_previous_expression() {
+        let mut app = app(Some("2d6+1"));
+        app.focus_input();
+        assert!(app.selected);
+        app.insert_char('d');
+        assert_eq!(app.input, "d");
+        app.submit_input();
+        app.focus_input();
+        app.move_cursor_left();
+        app.insert_char('4');
+        assert_eq!(app.input, "4d");
+        app.focus_input();
+        app.delete_char_before();
+        assert_eq!(app.input, "");
+    }
+
+    #[test]
+    fn theme_rows_cycle_colours() {
+        let mut app = app(None);
+        app.toggle_theme();
+        assert_eq!(app.focus, Focus::Theme);
+        app.theme_change(1);
+        assert!(app.settings.light);
+        app.theme_move(1);
+        app.theme_change(-1);
+        assert_eq!(app.settings.tray, TRAYS.len() - 1);
+        app.theme_move(1);
+        app.theme_change(1);
+        assert_eq!(app.settings.dice, 1);
+        app.theme_move(5);
+        assert_eq!(app.theme_row, ThemeRow::Reset);
+        app.theme_change(1);
+        assert_eq!(app.settings, Settings::default());
+        app.toggle_theme();
+        assert_eq!(app.focus, Focus::Tray);
+    }
 }

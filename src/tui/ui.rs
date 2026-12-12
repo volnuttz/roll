@@ -1,582 +1,691 @@
+//! Rendering: an ASCII version of the `--3d` window.
+
 use ratatui::Frame;
-use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
-use ratatui::text::{Line, Span};
-use ratatui::widgets::{
-    Bar, BarChart, BarGroup, Block, Borders, Clear, List, ListItem, Paragraph, Wrap,
-};
+use ratatui::widgets::{Block, BorderType, Clear, Widget};
 
-use super::app::{App, RollerFocus, Screen};
-use super::theme;
+use super::app::{App, Focus, Shown, ThemeRow};
+use super::ascii3d;
+use super::layout::{Areas, BUTTONS, hit};
+use super::theme::{Colors, rgb};
+use crate::dice3d::{DICE, TRAYS};
 
-/// Main draw dispatch.
-pub fn draw(f: &mut Frame, app: &App) {
-    match app.screen {
-        Screen::Roller => draw_roller(f, app),
-        Screen::History => draw_history_screen(f, app),
-        Screen::Help => {
-            // Draw the previous screen underneath, then overlay help
-            match app.prev_screen {
-                Screen::Roller => draw_roller(f, app),
-                Screen::History => draw_history_screen(f, app),
-                Screen::Help => draw_roller(f, app),
-            }
-            draw_help_overlay(f, app);
-        }
-    }
-}
+pub fn draw(f: &mut Frame, app: &App, areas: &Areas) {
+    let colors = app.settings.colors();
+    let full = f.area();
+    let buf = f.buffer_mut();
+    buf.set_style(full, colors.base());
 
-// ── Tab bar ─────────────────────────────────────────────────────────────────
-
-fn draw_tab_bar(f: &mut Frame, app: &App, area: Rect) {
-    let roller_style = if app.screen == Screen::Roller {
-        Style::default()
-            .fg(theme::ACCENT)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(ratatui::style::Color::DarkGray)
-    };
-    let history_style = if app.screen == Screen::History {
-        Style::default()
-            .fg(theme::ACCENT)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(ratatui::style::Color::DarkGray)
-    };
-
-    let tabs = Line::from(vec![
-        Span::styled(" [", Style::default().fg(ratatui::style::Color::DarkGray)),
-        Span::styled("Roller", roller_style),
-        Span::styled("] [", Style::default().fg(ratatui::style::Color::DarkGray)),
-        Span::styled("History", history_style),
-        Span::styled("]", Style::default().fg(ratatui::style::Color::DarkGray)),
-        Span::styled(
-            "  roll - dice roller",
-            Style::default().fg(ratatui::style::Color::DarkGray),
-        ),
-    ]);
-    let paragraph = Paragraph::new(tabs);
-    f.render_widget(paragraph, area);
-}
-
-// ── Roller screen ───────────────────────────────────────────────────────────
-
-fn draw_roller(f: &mut Frame, app: &App) {
-    let area = f.area();
-
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(1), // tab bar
-            Constraint::Length(7), // input + presets row
-            Constraint::Length(5), // result
-            Constraint::Min(5),    // distribution
-            Constraint::Length(1), // footer
-        ])
-        .split(area);
-
-    draw_tab_bar(f, app, chunks[0]);
-    draw_input_presets_row(f, app, chunks[1]);
-    draw_result(f, app, chunks[2]);
-    draw_inline_distribution(f, app, chunks[3]);
-    draw_roller_footer(f, app, chunks[4]);
-}
-
-fn draw_input_presets_row(f: &mut Frame, app: &App, area: Rect) {
-    let cols = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Percentage(60), // input
-            Constraint::Percentage(40), // presets
-        ])
-        .split(area);
-
-    draw_input(f, app, cols[0]);
-    draw_presets_sidebar(f, app, cols[1]);
-}
-
-fn draw_input(f: &mut Frame, app: &App, area: Rect) {
-    let display = if app.input.is_empty() {
-        vec![
-            Span::styled("> ", theme::input()),
-            Span::styled(
-                "type expression (e.g. 2d20+4)...",
-                Style::default().fg(ratatui::style::Color::DarkGray),
-            ),
-        ]
-    } else {
-        vec![
-            Span::styled("> ", theme::input()),
-            Span::styled(&app.input, theme::input()),
-        ]
-    };
-
-    let focus_border = if app.roller_focus == RollerFocus::Input {
-        Style::default().fg(theme::ACCENT)
-    } else {
-        Style::default().fg(theme::ACCENT_DIM)
-    };
-
-    let block = Block::default()
-        .title(Span::styled(" Expression ", theme::title()))
-        .borders(Borders::ALL)
-        .border_style(focus_border);
-
-    let paragraph = Paragraph::new(Line::from(display)).block(block);
-    f.render_widget(paragraph, area);
-
-    // Place cursor only when input is focused
-    if app.roller_focus == RollerFocus::Input {
-        let cursor_x = area.x + 2 + app.cursor_pos as u16;
-        let cursor_y = area.y + 1;
-        if cursor_x < area.x + area.width - 1 {
-            f.set_cursor_position((cursor_x, cursor_y));
-        }
-    }
-}
-
-fn draw_presets_sidebar(f: &mut Frame, app: &App, area: Rect) {
-    let focus_border = if app.roller_focus == RollerFocus::Presets {
-        Style::default().fg(theme::ACCENT)
-    } else {
-        Style::default().fg(theme::ACCENT_DIM)
-    };
-
-    let block = Block::default()
-        .title(Span::styled(" Presets (Tab) ", theme::title()))
-        .borders(Borders::ALL)
-        .border_style(focus_border);
-
-    if app.presets.is_empty() {
-        let empty = Paragraph::new(Line::from(Span::styled(
-            " No presets",
-            Style::default().fg(ratatui::style::Color::DarkGray),
-        )))
-        .block(block);
-        f.render_widget(empty, area);
+    if areas.too_small() {
+        let text = "Make the terminal a little bigger";
+        let x = full.x + full.width.saturating_sub(width(text)) / 2;
+        buf.set_stringn(
+            x,
+            full.y + full.height / 2,
+            text,
+            usize::from(full.width),
+            colors.muted(),
+        );
         return;
     }
 
-    let items: Vec<ListItem> = app
-        .presets
+    let hovered = |rect: Rect| app.hover.is_some_and(|(x, y)| hit(rect, x, y));
+    let cursor = input_bar(buf, app, areas, &colors, hovered(areas.roll_button));
+    theme_chip(
+        buf,
+        app,
+        areas.theme_chip,
+        &colors,
+        hovered(areas.theme_chip),
+    );
+    tray(buf, app, areas);
+    if areas.history.is_some() {
+        history_panel(buf, app, areas, &colors);
+    }
+    result_view(buf, app, areas.result, &colors);
+    for (button, rect) in BUTTONS.iter().zip(&areas.buttons) {
+        die_button(buf, app, button, *rect, &colors, hovered(*rect));
+    }
+    if app.focus == Focus::Theme {
+        theme_popup(buf, app, areas, &colors);
+    }
+    if let Some(position) = cursor {
+        f.set_cursor_position(position);
+    }
+}
+
+// ── Top bar ───────────────────────────────────────────────────────────────────
+
+/// Draws the expression box; returns where the cursor goes while typing.
+fn input_bar(
+    buf: &mut Buffer,
+    app: &App,
+    areas: &Areas,
+    colors: &Colors,
+    roll_hovered: bool,
+) -> Option<Position> {
+    let focused = app.focus == Focus::Input;
+    pill(
+        buf,
+        areas.input,
+        colors,
+        if focused { colors.accent } else { colors.line },
+        colors.panel,
+    );
+    let row = areas.input.y + 1;
+    buf.set_string(areas.input.x + 2, row, "roll", colors.muted());
+
+    let field = areas.input_text;
+    let room = usize::from(field.width);
+    if app.input.is_empty() && !focused {
+        buf.set_stringn(
+            field.x,
+            row,
+            "2d6+3, adv d20+5, preset…",
+            room,
+            Style::default()
+                .fg(colors.muted)
+                .add_modifier(Modifier::DIM),
+        );
+    }
+    let chars: Vec<char> = app.input.chars().collect();
+    let cursor = app.input[..app.cursor].chars().count();
+    let start = if focused {
+        cursor.saturating_sub(room.saturating_sub(1))
+    } else {
+        0
+    };
+    let shown: String = chars.iter().skip(start).take(room).collect();
+    let mut style = Style::default()
+        .fg(colors.text)
+        .add_modifier(Modifier::BOLD);
+    if focused && app.selected {
+        style = style.bg(colors.panel_hi).fg(colors.accent);
+    }
+    buf.set_string(field.x, row, shown, style);
+
+    buf.set_string(
+        areas.roll_button.x,
+        row,
+        "Roll",
+        Style::default().fg(if roll_hovered {
+            colors.text
+        } else {
+            colors.muted
+        }),
+    );
+
+    focused.then(|| {
+        let offset = u16::try_from(cursor - start).unwrap_or(0);
+        Position::new(field.x + offset.min(field.width), row)
+    })
+}
+
+fn theme_chip(buf: &mut Buffer, app: &App, rect: Rect, colors: &Colors, hovered: bool) {
+    let open = app.focus == Focus::Theme;
+    pill(
+        buf,
+        rect,
+        colors,
+        if hovered || open {
+            colors.accent
+        } else {
+            colors.line
+        },
+        colors.panel,
+    );
+    let row = rect.y + 1;
+    buf.set_string(
+        rect.x + 2,
+        row,
+        "●",
+        Style::default().fg(rgb(app.settings.tray_rgb())),
+    );
+    buf.set_string(
+        rect.x + 3,
+        row,
+        "●",
+        Style::default().fg(rgb(app.settings.dice_rgb())),
+    );
+    let text = if hovered || open {
+        colors.text
+    } else {
+        colors.muted
+    };
+    buf.set_string(rect.x + 5, row, "Theme", Style::default().fg(text));
+}
+
+// ── Tray ──────────────────────────────────────────────────────────────────────
+
+fn tray(buf: &mut Buffer, app: &App, areas: &Areas) {
+    let colors = app.settings.colors();
+    Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(colors.rim_hi))
+        .style(Style::default().bg(colors.rim))
+        .render(areas.tray, buf);
+
+    let felt = areas.felt;
+    if felt.width == 0 || felt.height == 0 {
+        return;
+    }
+    let views = app.dice_views();
+    let canvas = ascii3d::render(
+        &views,
+        usize::from(felt.width),
+        usize::from(felt.height),
+        &app.palette(),
+    );
+    for y in 0..felt.height {
+        for x in 0..felt.width {
+            let cell = canvas.get(usize::from(x), usize::from(y));
+            if let Some(out) = buf.cell_mut((felt.x + x, felt.y + y)) {
+                let mut style = Style::default().fg(rgb(cell.fg)).bg(rgb(cell.bg));
+                if cell.bold {
+                    style = style.add_modifier(Modifier::BOLD);
+                }
+                out.set_char(cell.ch).set_style(style);
+            }
+        }
+    }
+    if views.is_empty() {
+        let text = "Pick a die below to roll";
+        let x = felt.x + felt.width.saturating_sub(width(text)) / 2;
+        let y = felt.y + felt.height / 2;
+        for (i, ch) in text.chars().enumerate() {
+            let pos = (x + u16::try_from(i).unwrap_or(0), y);
+            if let Some(out) = buf.cell_mut(pos) {
+                out.set_char(ch)
+                    .set_fg(ratatui::style::Color::Rgb(0xd8, 0xd0, 0xc8));
+            }
+        }
+    }
+}
+
+// ── History ───────────────────────────────────────────────────────────────────
+
+fn history_panel(buf: &mut Buffer, app: &App, areas: &Areas, colors: &Colors) {
+    let Some(panel) = areas.history else {
+        return;
+    };
+    buf.set_string(panel.x + 1, panel.y, "HISTORY", colors.heading());
+    if app.history.is_empty() {
+        buf.set_string(panel.x + 1, panel.y + 2, "No rolls yet", colors.muted());
+        return;
+    }
+    for (i, entry) in app
+        .history
         .iter()
         .enumerate()
-        .map(|(i, preset)| {
-            let is_selected = app.roller_focus == RollerFocus::Presets && i == app.preset_selected;
-            let marker = if is_selected { "> " } else { "  " };
-            let style = if is_selected {
-                theme::selected()
-            } else {
-                Style::default()
-            };
-            let line = Line::from(vec![
-                Span::styled(marker, style),
-                Span::styled(&preset.name, theme::preset_name()),
-                Span::styled(" ", Style::default()),
-                Span::styled(&preset.expression, theme::preset_expr()),
-            ]);
-            ListItem::new(line)
-        })
-        .collect();
-
-    let list = List::new(items).block(block);
-    f.render_widget(list, area);
-}
-
-fn draw_result(f: &mut Frame, app: &App, area: Rect) {
-    let age_ms = app.latest_roll_age_ms().unwrap_or(1000);
-
-    let border_style = if app.error_msg.is_some() {
-        Style::default().fg(theme::DANGER)
-    } else {
-        theme::flash_border(age_ms)
-    };
-
-    let block = Block::default()
-        .title(Span::styled(" Result ", theme::title()))
-        .borders(Borders::ALL)
-        .border_style(border_style);
-
-    let content = if let Some(ref err) = app.error_msg {
-        vec![Line::from(Span::styled(
-            format!("Error: {err}"),
-            theme::error(),
-        ))]
-    } else if let Some(entry) = app.latest_roll() {
-        // Choose total style: nat max (green), nat min (red), flash, or normal
-        let total_style = if entry.is_nat_max {
-            theme::nat_max()
-        } else if entry.is_nat_min {
-            theme::nat_min()
-        } else {
-            theme::flash_result(age_ms)
+        .take(areas.history_capacity())
+    {
+        let Some(row) = areas.history_entry(i) else {
+            break;
         };
-
-        // Build the total display with optional nat label
-        let total_str = if entry.is_nat_max {
-            format!("{} NAT MAX!", entry.total)
-        } else if entry.is_nat_min {
-            format!("{} NAT MIN", entry.total)
+        let selected = app.history_selected == Some(i);
+        let hovered = app.hover.is_some_and(|(x, y)| hit(row, x, y));
+        let bg = if selected || hovered {
+            colors.panel_hi
         } else {
-            entry.total.to_string()
+            colors.panel
         };
-
-        let mut lines = vec![Line::from(vec![
-            Span::styled(&entry.expression, theme::history_expr()),
-            Span::styled(" => ", Style::default().fg(ratatui::style::Color::DarkGray)),
-            Span::styled(&entry.breakdown, theme::result_detail()),
-            Span::styled(" = ", Style::default().fg(ratatui::style::Color::DarkGray)),
-            Span::styled(total_str, total_style),
-        ])];
-        lines.push(Line::from(Span::styled(
-            format!(
-                "min={}  max={}  mean={:.2}",
-                entry.stats.min, entry.stats.max, entry.stats.mean
-            ),
-            theme::stats(),
-        )));
-        lines
-    } else {
-        vec![Line::from(Span::styled(
-            "Press Enter to roll",
-            Style::default().fg(ratatui::style::Color::DarkGray),
-        ))]
-    };
-
-    let paragraph = Paragraph::new(content).block(block);
-    f.render_widget(paragraph, area);
-}
-
-fn draw_inline_distribution(f: &mut Frame, app: &App, area: Rect) {
-    let Some(ref dist) = app.dist else {
-        let block = Block::default()
-            .title(Span::styled(" Distribution ", theme::title()))
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(theme::ACCENT_DIM));
-        let empty = Paragraph::new(Line::from(Span::styled(
-            "Roll an expression to see distribution",
-            Style::default().fg(ratatui::style::Color::DarkGray),
-        )))
-        .block(block);
-        f.render_widget(empty, area);
-        return;
-    };
-
-    // Split off a 1-line footer for the probability readout when active
-    let has_target = dist.target.is_some();
-    let chunks = if has_target {
-        Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Min(4), Constraint::Length(1)])
-            .split(area)
-    } else {
-        Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Min(4)])
-            .split(area)
-    };
-    let chart_area = chunks[0];
-
-    // Build title with prob hint or result
-    let title = if let (Some(target), Some(prob)) = (dist.target, dist.target_prob) {
-        Line::from(vec![
-            Span::styled(" Distribution ", theme::title()),
-            Span::styled(
-                format!("P(>= {target}) = {:.1}%", prob * 100.0),
-                Style::default()
-                    .fg(ratatui::style::Color::Yellow)
-                    .add_modifier(ratatui::style::Modifier::BOLD),
-            ),
-            Span::styled(" ", Style::default()),
-        ])
-    } else {
-        Line::from(vec![
-            Span::styled(" Distribution ", theme::title()),
-            Span::styled(
-                " [/] navigate ",
-                Style::default().fg(ratatui::style::Color::DarkGray),
-            ),
-        ])
-    };
-
-    let block = Block::default()
-        .title(title)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(theme::ACCENT_DIM));
-
-    let total: u64 = dist.counts.values().sum();
-    let bars: Vec<Bar> = dist
-        .counts
-        .iter()
-        .map(|(&value, &count)| {
-            let pct = if total > 0 {
-                (count as f64 / total as f64 * 100.0) as u64
-            } else {
-                0
-            };
-            let style = if dist.target == Some(value) {
-                theme::bar_highlight()
-            } else {
-                theme::bar_chart()
-            };
-            Bar::default()
-                .value(pct)
-                .label(Line::from(value.to_string()))
-                .style(style)
-                .text_value(format!("{:.1}%", count as f64 / total as f64 * 100.0))
-        })
-        .collect();
-
-    let bar_count = bars.len() as u16;
-    let chart = BarChart::default()
-        .block(block)
-        .data(BarGroup::default().bars(&bars))
-        .bar_width(((chart_area.width.saturating_sub(2)) / bar_count.max(1)).clamp(1, 5))
-        .bar_gap(1);
-
-    f.render_widget(chart, chart_area);
-
-    // Probability detail line
-    if has_target && let (Some(target), Some(prob)) = (dist.target, dist.target_prob) {
-        let prob_line = Line::from(vec![
-            Span::styled(
-                format!("  P(result >= {target})  =  {:.2}%", prob * 100.0),
-                Style::default().fg(ratatui::style::Color::Yellow),
-            ),
-            Span::styled(
-                "   [/] move target",
-                Style::default().fg(ratatui::style::Color::DarkGray),
-            ),
-        ]);
-        f.render_widget(Paragraph::new(prob_line), chunks[1]);
+        buf.set_style(row, Style::default().bg(bg));
+        if selected {
+            buf.set_string(row.x, row.y, "▌", Style::default().fg(colors.accent));
+        }
+        let total = entry.total.to_string();
+        let total_x = row.right().saturating_sub(1 + width(&total));
+        buf.set_string(
+            total_x,
+            row.y,
+            &total,
+            Style::default()
+                .fg(colors.total)
+                .add_modifier(Modifier::BOLD),
+        );
+        let room = usize::from(total_x.saturating_sub(row.x + 3));
+        buf.set_stringn(
+            row.x + 2,
+            row.y,
+            truncate(&entry.expression, room),
+            room,
+            colors.muted(),
+        );
     }
 }
 
-fn draw_roller_footer(f: &mut Frame, app: &App, area: Rect) {
-    let keys = if app.roller_focus == RollerFocus::Presets {
-        Line::from(vec![
-            Span::styled("[Enter]", theme::keybinding_key()),
-            Span::styled(" Roll  ", theme::keybinding_desc()),
-            Span::styled("[j/k]", theme::keybinding_key()),
-            Span::styled(" Navigate  ", theme::keybinding_desc()),
-            Span::styled("[d]", theme::keybinding_key()),
-            Span::styled(" Delete  ", theme::keybinding_desc()),
-            Span::styled("[Tab/Esc]", theme::keybinding_key()),
-            Span::styled(" Back  ", theme::keybinding_desc()),
-            Span::styled("[F2]", theme::keybinding_key()),
-            Span::styled(" History", theme::keybinding_desc()),
-        ])
-    } else {
-        Line::from(vec![
-            Span::styled("[Enter]", theme::keybinding_key()),
-            Span::styled(" Roll  ", theme::keybinding_desc()),
-            Span::styled("[Tab]", theme::keybinding_key()),
-            Span::styled(" Presets  ", theme::keybinding_desc()),
-            Span::styled("[ ]", theme::keybinding_key()),
-            Span::styled(" Dist target  ", theme::keybinding_desc()),
-            Span::styled("[F2]", theme::keybinding_key()),
-            Span::styled(" History  ", theme::keybinding_desc()),
-            Span::styled("[F1]", theme::keybinding_key()),
-            Span::styled(" Help  ", theme::keybinding_desc()),
-            Span::styled("[Esc]", theme::keybinding_key()),
-            Span::styled(" Quit", theme::keybinding_desc()),
-        ])
+// ── Bottom bar ────────────────────────────────────────────────────────────────
+
+fn die_button(
+    buf: &mut Buffer,
+    app: &App,
+    button: &super::layout::Button,
+    rect: Rect,
+    colors: &Colors,
+    hovered: bool,
+) {
+    pill(
+        buf,
+        rect,
+        colors,
+        if hovered { colors.accent } else { colors.line },
+        if hovered {
+            colors.panel_hi
+        } else {
+            colors.panel
+        },
+    );
+    let key = button.key.to_string();
+    centered(buf, rect, rect.y, &key, colors.muted());
+    let icon = die_icon(button.sides);
+    let ink = Style::default().fg(rgb(app.settings.dice_rgb()));
+    for (i, line) in icon.iter().enumerate() {
+        centered(
+            buf,
+            rect,
+            rect.y + 1 + u16::try_from(i).unwrap_or(0),
+            line,
+            ink,
+        );
+    }
+    centered(
+        buf,
+        rect,
+        rect.y + 3,
+        button.label,
+        Style::default().fg(colors.text),
+    );
+}
+
+/// Two-line ASCII outline of a die.
+fn die_icon(sides: u32) -> [&'static str; 2] {
+    match sides {
+        4 => ["/\\", "/__\\"],
+        6 => [".--.", "|__|"],
+        8 => ["/\\", "\\/"],
+        10 => ["/|\\", "\\|/"],
+        12 => ["/^\\", "\\_/"],
+        _ => ["/\\/\\", "\\/\\/"],
+    }
+}
+
+fn result_view(buf: &mut Buffer, app: &App, rect: Rect, colors: &Colors) {
+    let right = rect.right();
+    match &app.shown {
+        Shown::Idle if app.animation.is_none() => {
+            let hints = [
+                "1-6 roll a die · a adv · d dis",
+                "r reroll · / type · t theme · q quit",
+            ];
+            for (i, hint) in hints.iter().enumerate() {
+                buf.set_stringn(
+                    rect.x,
+                    rect.y + 1 + u16::try_from(i).unwrap_or(0),
+                    hint,
+                    usize::from(rect.width),
+                    colors.muted(),
+                );
+            }
+        }
+        Shown::Idle => {}
+        Shown::Error(message) => {
+            let style = Style::default().fg(colors.bad).add_modifier(Modifier::BOLD);
+            let room = usize::from(rect.width);
+            let mut lines = wrap(message, room).into_iter();
+            for y in rect.y + 1..rect.bottom() {
+                let Some(line) = lines.next() else { break };
+                buf.set_stringn(rect.x, y, line, room, style);
+            }
+        }
+        Shown::Result(rolled) => {
+            let total = rolled.roll.total.to_string();
+            let style = Style::default()
+                .fg(colors.total)
+                .add_modifier(Modifier::BOLD);
+            let mut x = rect.x;
+            for ch in total.chars() {
+                for (i, line) in big_digit(ch).iter().enumerate() {
+                    buf.set_string(x, rect.y + 1 + u16::try_from(i).unwrap_or(0), line, style);
+                }
+                x += 4;
+            }
+            let x0 = x + 1;
+            if x0 >= right {
+                return;
+            }
+            let room = usize::from(right - x0);
+            buf.set_stringn(
+                x0,
+                rect.y + 1,
+                truncate(&rolled.expression, room),
+                room,
+                colors.muted(),
+            );
+
+            // Dice chips, wrapped over two rows.
+            let several = rolled.roll.attempts.len() > 1;
+            let mut pieces: Vec<(String, Style)> = Vec::new();
+            for (i, attempt) in rolled.roll.attempts.iter().enumerate() {
+                if i > 0 {
+                    pieces.push(("vs".to_string(), colors.muted()));
+                }
+                let lost = several && i != rolled.roll.chosen;
+                for die in &attempt.dice {
+                    let mut style = Style::default().bg(colors.panel_hi);
+                    style = if die.kept && !lost {
+                        style.fg(colors.text).add_modifier(Modifier::BOLD)
+                    } else {
+                        style.fg(colors.muted).add_modifier(Modifier::DIM)
+                    };
+                    if !die.kept {
+                        style = style.add_modifier(Modifier::CROSSED_OUT);
+                    }
+                    pieces.push((format!(" {} ", die.value), style));
+                }
+            }
+            if rolled.flat_bonus != 0 {
+                let sign = if rolled.flat_bonus > 0 { "+" } else { "−" };
+                pieces.push((
+                    format!("{sign} {}", rolled.flat_bonus.abs()),
+                    Style::default().fg(colors.text),
+                ));
+            }
+            let (mut cx, mut cy) = (x0, rect.y + 2);
+            for (text, style) in pieces {
+                let w = width(&text);
+                if cx > x0 && cx + w > right {
+                    cx = x0;
+                    cy += 1;
+                }
+                if cy > rect.y + 3 {
+                    buf.set_string(right.saturating_sub(1), rect.y + 3, "…", colors.muted());
+                    break;
+                }
+                buf.set_stringn(cx, cy, &text, usize::from(right.saturating_sub(cx)), style);
+                cx += w + 1;
+            }
+
+            let mut notes = Vec::new();
+            if !rolled.hidden_sides.is_empty() {
+                let sizes: Vec<String> = rolled
+                    .hidden_sides
+                    .iter()
+                    .map(|s| format!("d{s}"))
+                    .collect();
+                notes.push(format!("{} not shown in 3D", sizes.join(", ")));
+            }
+            if rolled.capped {
+                notes.push(format!(
+                    "only the first {} dice are thrown",
+                    rolled.thrown.len()
+                ));
+            }
+            if !notes.is_empty() {
+                let text = notes.join(" · ");
+                buf.set_stringn(x0, rect.y + 4, truncate(&text, room), room, colors.muted());
+            }
+        }
+    }
+}
+
+/// Three-row digits for the total.
+fn big_digit(ch: char) -> [&'static str; 3] {
+    match ch {
+        '0' => ["╭─╮", "│ │", "╰─╯"],
+        '1' => ["╶┐ ", " │ ", "╶┴╴"],
+        '2' => ["╶─╮", "╭─╯", "╰─╴"],
+        '3' => ["╶─╮", " ─┤", "╶─╯"],
+        '4' => ["╷ ╷", "╰─┤", "  ╵"],
+        '5' => ["╭─╴", "╰─╮", "╶─╯"],
+        '6' => ["╭─╴", "├─╮", "╰─╯"],
+        '7' => ["╶─╮", "  │", "  ╵"],
+        '8' => ["╭─╮", "├─┤", "╰─╯"],
+        '9' => ["╭─╮", "╰─┤", "╶─╯"],
+        '-' => ["   ", "╶─╴", "   "],
+        _ => ["   ", "   ", "   "],
+    }
+}
+
+// ── Theme panel ───────────────────────────────────────────────────────────────
+
+fn theme_popup(buf: &mut Buffer, app: &App, areas: &Areas, colors: &Colors) {
+    let popup = areas.theme_popup;
+    Clear.render(popup, buf);
+    Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(colors.line))
+        .style(Style::default().bg(colors.panel).fg(colors.text))
+        .title_bottom(" ↑↓ ←→ · esc ")
+        .title_style(colors.muted())
+        .render(popup, buf);
+
+    let targets = areas.theme_targets();
+    let x = popup.x + 2;
+    let heading = |row: ThemeRow| {
+        if app.theme_row == row {
+            Style::default()
+                .fg(colors.accent)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            colors.heading()
+        }
     };
-    let footer = Paragraph::new(keys).alignment(Alignment::Center);
-    f.render_widget(footer, area);
-}
 
-// ── History screen ──────────────────────────────────────────────────────────
-
-fn draw_history_screen(f: &mut Frame, app: &App) {
-    let area = f.area();
-
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(1), // tab bar
-            Constraint::Min(5),    // history list
-            Constraint::Length(1), // footer
-        ])
-        .split(area);
-
-    draw_tab_bar(f, app, chunks[0]);
-    draw_history_list(f, app, chunks[1]);
-    draw_history_footer(f, chunks[2]);
-}
-
-fn draw_history_list(f: &mut Frame, app: &App, area: Rect) {
-    let block = Block::default()
-        .title(Span::styled(
-            format!(" History ({}) ", app.roll_history.len()),
-            theme::title(),
-        ))
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(theme::ACCENT_DIM));
-
-    if app.roll_history.is_empty() {
-        let empty = Paragraph::new(Line::from(Span::styled(
-            "No rolls yet",
-            Style::default().fg(ratatui::style::Color::DarkGray),
-        )))
-        .block(block);
-        f.render_widget(empty, area);
-        return;
+    buf.set_string(x, popup.y + 1, "APPEARANCE", heading(ThemeRow::Mode));
+    for (rect, label, light) in [
+        (targets.dark, "[ Dark ]", false),
+        (targets.light, "[ Light ]", true),
+    ] {
+        let style = if app.settings.light == light {
+            Style::default()
+                .fg(colors.text)
+                .bg(colors.panel_hi)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            colors.muted()
+        };
+        buf.set_string(rect.x, rect.y, label, style);
+        if app.settings.light == light {
+            buf.set_string(rect.x, rect.y, "[", Style::default().fg(colors.accent));
+            buf.set_string(
+                rect.x + width(label) - 1,
+                rect.y,
+                "]",
+                Style::default().fg(colors.accent),
+            );
+        }
     }
 
-    // Show history in reverse (newest first)
-    let items: Vec<ListItem> = app
-        .roll_history
-        .iter()
-        .rev()
-        .skip(app.history_scroll)
-        .map(|entry| {
-            let total_style = if entry.is_nat_max {
-                theme::nat_max()
-            } else if entry.is_nat_min {
-                theme::nat_min()
-            } else {
-                theme::history_result()
-            };
-            let line = Line::from(vec![
-                Span::styled(format!("{:<16}", entry.expression), theme::history_expr()),
-                Span::styled(" => ", Style::default().fg(ratatui::style::Color::DarkGray)),
-                Span::styled(format!("{:<6}", entry.total), total_style),
-                Span::styled(&entry.breakdown, theme::result_detail()),
-            ]);
-            ListItem::new(line)
-        })
-        .collect();
+    let swatches = |buf: &mut Buffer,
+                    y: u16,
+                    title: &str,
+                    row: ThemeRow,
+                    list: &[(&str, [u8; 3])],
+                    rects: &[Rect],
+                    chosen: usize| {
+        let name = list.get(chosen).map_or("", |c| c.0);
+        buf.set_string(x, y, title, heading(row));
+        buf.set_string(x + width(title), y, format!(" · {name}"), colors.muted());
+        for (i, (rect, (_, colour))) in rects.iter().zip(list).enumerate() {
+            if i == chosen {
+                buf.set_string(rect.x, rect.y, "[ ]", Style::default().fg(colors.accent));
+            }
+            buf.set_string(rect.x + 1, rect.y, "●", Style::default().fg(rgb(*colour)));
+        }
+    };
+    swatches(
+        buf,
+        popup.y + 4,
+        "TRAY",
+        ThemeRow::Tray,
+        &TRAYS,
+        &targets.trays,
+        app.settings.tray,
+    );
+    swatches(
+        buf,
+        popup.y + 7,
+        "DICE",
+        ThemeRow::Dice,
+        &DICE,
+        &targets.dice,
+        app.settings.dice,
+    );
 
-    let list = List::new(items).block(block);
-    f.render_widget(list, area);
+    let reset = if app.theme_row == ThemeRow::Reset {
+        Style::default().fg(colors.accent)
+    } else {
+        colors.muted()
+    };
+    buf.set_string(
+        targets.reset.x,
+        targets.reset.y,
+        "Reset to defaults",
+        reset.add_modifier(Modifier::UNDERLINED),
+    );
 }
 
-fn draw_history_footer(f: &mut Frame, area: Rect) {
-    let keys = Line::from(vec![
-        Span::styled("[F2/Tab/Esc]", theme::keybinding_key()),
-        Span::styled(" Roller  ", theme::keybinding_desc()),
-        Span::styled("[PgUp/PgDn]", theme::keybinding_key()),
-        Span::styled(" Scroll  ", theme::keybinding_desc()),
-        Span::styled("[F1]", theme::keybinding_key()),
-        Span::styled(" Help  ", theme::keybinding_desc()),
-    ]);
-    let footer = Paragraph::new(keys).alignment(Alignment::Center);
-    f.render_widget(footer, area);
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/// A rounded box filled with `fill`.
+fn pill(
+    buf: &mut Buffer,
+    rect: Rect,
+    colors: &Colors,
+    border: ratatui::style::Color,
+    fill: ratatui::style::Color,
+) {
+    Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(border))
+        .style(Style::default().bg(fill).fg(colors.text))
+        .render(rect, buf);
 }
 
-// ── Help overlay ────────────────────────────────────────────────────────────
+fn centered(buf: &mut Buffer, rect: Rect, y: u16, text: &str, style: Style) {
+    let x = rect.x + rect.width.saturating_sub(width(text)) / 2;
+    buf.set_stringn(x, y, text, usize::from(rect.width), style);
+}
 
-fn draw_help_overlay(f: &mut Frame, _app: &App) {
-    let area = f.area();
+fn width(text: &str) -> u16 {
+    u16::try_from(text.chars().count()).unwrap_or(u16::MAX)
+}
 
-    // Center a box
-    let width = 54.min(area.width.saturating_sub(4));
-    let height = 26.min(area.height.saturating_sub(4));
-    let x = (area.width.saturating_sub(width)) / 2;
-    let y = (area.height.saturating_sub(height)) / 2;
-    let popup = Rect::new(x, y, width, height);
+fn truncate(text: &str, room: usize) -> String {
+    if text.chars().count() <= room {
+        text.to_string()
+    } else if room == 0 {
+        String::new()
+    } else {
+        let mut out: String = text.chars().take(room - 1).collect();
+        out.push('…');
+        out
+    }
+}
 
-    f.render_widget(Clear, popup);
+fn wrap(text: &str, room: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > room {
+            lines.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
 
-    let help_text = vec![
-        Line::from(""),
-        Line::from(vec![Span::styled(
-            "  Roller Tab",
-            Style::default()
-                .add_modifier(Modifier::BOLD)
-                .fg(theme::ACCENT),
-        )]),
-        Line::from(vec![
-            Span::styled("  Enter      ", theme::keybinding_key()),
-            Span::styled("Roll the expression", theme::keybinding_desc()),
-        ]),
-        Line::from(vec![
-            Span::styled("  Tab        ", theme::keybinding_key()),
-            Span::styled("Focus presets sidebar", theme::keybinding_desc()),
-        ]),
-        Line::from(vec![
-            Span::styled("  F2         ", theme::keybinding_key()),
-            Span::styled("Switch to History tab", theme::keybinding_desc()),
-        ]),
-        Line::from(vec![
-            Span::styled("  Up/Down    ", theme::keybinding_key()),
-            Span::styled("Browse input history", theme::keybinding_desc()),
-        ]),
-        Line::from(vec![
-            Span::styled("  Ctrl+U     ", theme::keybinding_key()),
-            Span::styled("Clear input", theme::keybinding_desc()),
-        ]),
-        Line::from(vec![
-            Span::styled("  [ / ]      ", theme::keybinding_key()),
-            Span::styled(
-                "Move distribution target (P >= N)",
-                theme::keybinding_desc(),
-            ),
-        ]),
-        Line::from(""),
-        Line::from(vec![Span::styled(
-            "  Presets (Tab)",
-            Style::default()
-                .add_modifier(Modifier::BOLD)
-                .fg(theme::ACCENT),
-        )]),
-        Line::from(vec![
-            Span::styled("  j/k        ", theme::keybinding_key()),
-            Span::styled("Navigate presets", theme::keybinding_desc()),
-        ]),
-        Line::from(vec![
-            Span::styled("  Enter      ", theme::keybinding_key()),
-            Span::styled("Roll selected preset", theme::keybinding_desc()),
-        ]),
-        Line::from(vec![
-            Span::styled("  d          ", theme::keybinding_key()),
-            Span::styled("Delete selected preset", theme::keybinding_desc()),
-        ]),
-        Line::from(""),
-        Line::from(vec![Span::styled(
-            "  History Tab",
-            Style::default()
-                .add_modifier(Modifier::BOLD)
-                .fg(theme::ACCENT),
-        )]),
-        Line::from(vec![
-            Span::styled("  PgUp/PgDn  ", theme::keybinding_key()),
-            Span::styled("Scroll roll history", theme::keybinding_desc()),
-        ]),
-        Line::from(vec![
-            Span::styled("  F2/Tab/Esc ", theme::keybinding_key()),
-            Span::styled("Back to Roller", theme::keybinding_desc()),
-        ]),
-        Line::from(""),
-        Line::from(vec![Span::styled(
-            "  Expressions",
-            Style::default()
-                .add_modifier(Modifier::BOLD)
-                .fg(theme::ACCENT),
-        )]),
-        Line::from(vec![
-            Span::styled("  2d6+3      ", theme::keybinding_key()),
-            Span::styled("Roll 2 six-sided dice + 3", theme::keybinding_desc()),
-        ]),
-        Line::from(vec![
-            Span::styled("  adv d20+5  ", theme::keybinding_key()),
-            Span::styled("Roll with advantage", theme::keybinding_desc()),
-        ]),
-        Line::from(vec![
-            Span::styled("  4d6kh3     ", theme::keybinding_key()),
-            Span::styled("Roll 4d6, keep highest 3", theme::keybinding_desc()),
-        ]),
-        Line::from(""),
-    ];
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tui::app::tests::{app, skip_animation};
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
 
-    let block = Block::default()
-        .title(Span::styled(" Help (F1 to close) ", theme::title()))
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(theme::ACCENT));
+    fn screen(app: &App, w: u16, h: u16) -> String {
+        let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+        let areas = Areas::new(Rect::new(0, 0, w, h));
+        terminal.draw(|f| draw(f, app, &areas)).unwrap();
+        let buffer = terminal.backend().buffer();
+        (0..h)
+            .map(|y| (0..w).map(|x| buffer[(x, y)].symbol()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
 
-    let paragraph = Paragraph::new(help_text)
-        .block(block)
-        .wrap(Wrap { trim: false });
-    f.render_widget(paragraph, popup);
+    #[test]
+    fn empty_screen_shows_the_window_parts() {
+        let app = app(None);
+        let text = screen(&app, 120, 36);
+        for part in [
+            "roll",
+            "Theme",
+            "HISTORY",
+            "Pick a die below to roll",
+            "d20",
+            "Adv",
+            "Dis",
+            "r reroll",
+        ] {
+            assert!(text.contains(part), "missing {part}:\n{text}");
+        }
+        assert!(!text.contains("Distribution"));
+    }
+
+    #[test]
+    fn a_roll_draws_dice_the_total_and_history() {
+        let mut app = app(Some("2d6+3"));
+        app.tray_cells = (Areas::new(Rect::new(0, 0, 120, 36)).felt.width, 31 - 3 - 2);
+        app.advance();
+        let flying = screen(&app, 120, 36);
+        assert!(
+            flying.contains('@') || flying.contains('%') || flying.contains('#'),
+            "{flying}"
+        );
+        skip_animation(&mut app);
+        app.advance();
+        let text = screen(&app, 120, 36);
+        assert!(text.contains("2d6+3"), "{text}");
+        assert!(text.contains('╭'));
+        let Shown::Result(rolled) = &app.shown else {
+            panic!("no result")
+        };
+        for die in &rolled.roll.attempts[0].dice {
+            assert!(text.contains(&format!(" {} ", die.value)));
+        }
+    }
+
+    #[test]
+    fn theme_panel_errors_and_small_terminals_render() {
+        let mut app = app(None);
+        app.toggle_theme();
+        let text = screen(&app, 80, 24);
+        assert!(
+            text.contains("APPEARANCE") && text.contains("Reset to defaults"),
+            "{text}"
+        );
+        app.toggle_theme();
+        app.request_roll("2x9");
+        app.advance();
+        assert!(!screen(&app, 80, 24).contains("HISTORY"));
+        assert!(screen(&app, 40, 10).contains("bigger"));
+        app.focus_input();
+        app.settings.light = true;
+        let _ = screen(&app, 60, 16);
+    }
+
+    #[test]
+    fn truncate_and_wrap() {
+        assert_eq!(truncate("abcdef", 4), "abc…");
+        assert_eq!(truncate("abc", 4), "abc");
+        assert_eq!(wrap("one two three", 7), ["one two", "three"]);
+    }
 }

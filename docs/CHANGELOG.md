@@ -5,6 +5,21 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Changed
+
+- `roll --tui` is now an ASCII version of the 3D dice window: the same layout
+  (expression box, theme panel, tray, history, dice buttons and result), with
+  the dice thrown by the same physics and drawn as tumbling shaded ASCII
+  polyhedra. It has keyboard shortcuts and mouse support, and prints every roll
+  when it closes.
+
+### Removed
+
+- The TUI no longer shows statistics or a distribution chart, and no longer
+  has a presets sidebar or separate history and help screens. Preset names can
+  still be typed in the expression box, and `--dist`, `--stats` and the
+  probability options still work on the command line.
+
 ### Fixed
 
 - The release workflow builds macOS binaries on `macos-latest`; the retired

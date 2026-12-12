@@ -382,7 +382,7 @@ fn main() {
         } else {
             Some(input.as_str())
         };
-        if let Err(e) = tui::run(expr, sims) {
+        if let Err(e) = tui::run(expr, load_presets().presets) {
             eprintln!("TUI error: {e}");
             std::process::exit(1);
         }

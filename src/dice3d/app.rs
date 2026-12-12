@@ -3,7 +3,7 @@
 use super::geometry::{DRAWABLE_SIDES, DieModel};
 use super::physics::{self, Placement, Throw};
 use super::render::{self, DieDraw, GlyphAtlas, Palette, TrayScene};
-use super::{Rolled, roll_input};
+use super::{DICE, Rolled, TRAYS, ink_for, roll_input};
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontId, Id, Key, Layout, Pos2, Rect, RichText,
     Sense, Stroke, StrokeKind, Vec2, pos2, vec2,
@@ -16,24 +16,6 @@ const SETTINGS_KEY: &str = "roll.theme";
 const INPUT_ID: &str = "roll.expression";
 const TRAY_CORNER: f32 = 10.0;
 const NARROW: f32 = 760.0;
-
-const TRAYS: [(&str, [u8; 3]); 6] = [
-    ("Crimson", [0x9c, 0x1d, 0x22]),
-    ("Forest", [0x1f, 0x5a, 0x3a]),
-    ("Navy", [0x1d, 0x35, 0x63]),
-    ("Plum", [0x4f, 0x24, 0x59]),
-    ("Charcoal", [0x2b, 0x2b, 0x2e]),
-    ("Sand", [0xa8, 0x87, 0x5e]),
-];
-const DICE: [(&str, [u8; 3]); 7] = [
-    ("Ivory", [0xef, 0xe6, 0xd8]),
-    ("Onyx", [0x1d, 0x1d, 0x20]),
-    ("Ruby", [0xb3, 0x17, 0x2b]),
-    ("Sapphire", [0x1f, 0x4f, 0xb5]),
-    ("Emerald", [0x17, 0x80, 0x4a]),
-    ("Gold", [0xd9, 0xa5, 0x20]),
-    ("Amethyst", [0x6b, 0x3f, 0xa0]),
-];
 
 /// Theme choices, saved between sessions by eframe.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -893,24 +875,6 @@ fn default_atlas() -> Result<GlyphAtlas, String> {
 
 fn rgb(c: [u8; 3]) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
-}
-
-/// Black or white, whichever reads better on `c`.
-fn ink_for(c: [u8; 3]) -> [u8; 3] {
-    let lin = |v: u8| {
-        let x = f32::from(v) / 255.0;
-        if x <= 0.039_28 {
-            x / 12.92
-        } else {
-            ((x + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    let luminance = 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
-    if luminance > 0.35 {
-        [0, 0, 0]
-    } else {
-        [255, 255, 255]
-    }
 }
 
 fn heading(ui: &mut egui::Ui, text: &str, colors: &Colors) {
