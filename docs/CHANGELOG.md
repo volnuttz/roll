@@ -11,24 +11,23 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `~/.config/roll/presets.toml`. Preset names are no longer accepted by
   `roll`, `--tui`, `--3d` or `roll-dice`.
 - The `-n` / `--times` option.
+- The `--stats` and `--json` options. `roll_stats()` remains in the library.
 
 ### Changed
 
-- **Breaking:** the `--json` documents have new shapes (see the README):
-  - A roll gives its `total` and every die in `attempts` (both attempts for
-    advantage or disadvantage, with dropped dice marked `"kept": false`),
-    instead of a `rolls` array with a text `breakdown`.
-  - A distribution is a `distribution` array of `{total, count, probability}`
-    rows in total order, instead of a `counts` object keyed by strings.
-  - A probability `query` is `{operator, value}` or `{operator, min, max}`,
-    instead of `{operator, bounds}`, and `percent` is gone.
-  - `stats` and `simulations` are left out rather than `null` when they do
-    not apply.
-- An invalid expression now exits with status 1. With `--json` it prints
-  `{"error": "..."}`.
+- An invalid expression now exits with status 1.
+- The library can be used without the command line, TUI and 3D window: they
+  are behind the new default `app` feature, so
+  `rollcli = { version = "...", default-features = false }` depends only on
+  `rand`. The `roll` and `roll-dice` executables require `app`.
+- `Serialize` on the library types is now behind an opt-in `serde` feature,
+  which also adds `Deserialize`.
 
 ### Added
 
+- `roll::roll()`, which parses and rolls an expression in one call, and
+  `FromStr` for `DiceExpr`.
+- `examples/library.rs`, showing the library on its own.
 - `roll-dice`, a second executable that opens the 3D dice window directly, for
   desktop launchers. On Windows it has the app icon and opens without a
   console. Releases add a macOS **Roll Dice.app** in a `.dmg`, and Linux

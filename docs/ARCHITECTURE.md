@@ -29,6 +29,18 @@ desktop app.
 
 The TUI and the 3D window are library modules so both executables
 share them. They are `#[doc(hidden)]` and not part of the stable library API.
+
+## Cargo features
+
+| Feature | Default | Enables |
+| --- | --- | --- |
+| `app` | yes | `src/main.rs`, `src/bin/roll-dice.rs`, `src/tui/` and `src/dice3d/`, with clap, crossterm, ratatui, eframe, egui-wgpu, rapier3d and their helpers. |
+| `serde` | no | `Serialize` / `Deserialize` derives on the public library types. |
+
+With `default-features = false` the library is `src/lib.rs` alone and depends
+only on `rand`, so other projects can embed it. Keep anything a front end needs
+behind `app`, and keep `src/lib.rs` free of front-end dependencies; CI builds
+and tests the library without default features and with `serde`.
 `build.rs` embeds the Windows icon, and `packaging/` holds the icon and the
 macOS and Linux launcher files (see `docs/RELEASING.md`).
 
@@ -41,7 +53,8 @@ CLI arguments
 ```
 
 Normal rolls use `roll_verbose()` for output or `roll_value()` where only a
-total is needed. `roll_stats()` supplies analytical minimum, maximum, and mean.
+total is needed. `roll_stats()` supplies analytical minimum, maximum, and mean
+(used by the 3D window, and available to library users).
 Probability requests use `exact_probability()` when supported, otherwise
 `estimate_probability()`; full histograms use `compute_distribution()` and
 `render_distribution()`.
@@ -80,7 +93,7 @@ face's number. Rolls are printed to the terminal after the TUI closes.
 ## Core types
 
 - `DiceExpr`: parsed expression containing modifier, dice groups, and flat
-  bonus.
+  bonus. Implements `FromStr` (same as `parse_expr()`) and `Display`.
 - `Modifier`: no modifier, advantage, or disadvantage.
 - `DiceGroup`: dice count, sides, and optional keep rule.
 - `Keep`: keep all, the highest `N`, or the lowest `N` dice.

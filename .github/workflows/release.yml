@@ -66,7 +66,7 @@ jobs:
         run: |
           dir="target/${{ matrix.target }}/release"
           "$dir/roll" --help
-          "$dir/roll" 2d6+3 --stats
+          "$dir/roll" 2d6+3
           # roll-dice only opens a window; check that it was built.
           test -x "$dir/roll-dice"
       - name: Smoke-test release binary (Windows)
@@ -75,7 +75,7 @@ jobs:
         run: |
           $dir = "target/${{ matrix.target }}/release"
           & "$dir/roll.exe" --help
-          & "$dir/roll.exe" 2d6+3 --stats
+          & "$dir/roll.exe" 2d6+3
           if (-not (Test-Path "$dir/roll-dice.exe")) { throw "roll-dice.exe was not built" }
       - name: Create Linux archive
         if: runner.os == 'Linux'

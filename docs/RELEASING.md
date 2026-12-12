@@ -6,7 +6,10 @@
 - GitHub Releases provides prebuilt `roll` binaries for users who do not have
   Rust installed.
 
-Both include the `--3d` window. Building needs no system packages on any
+Both include the `--3d` window. The executables need the default `app`
+feature; projects that use the crate as a library turn it off with
+`default-features = false`, and docs.rs documents only the library (see
+`[package.metadata.docs.rs]` in `Cargo.toml`). Building needs no system packages on any
 platform. At run time the window needs a graphical session and a GPU driver
 with Vulkan, Metal, DirectX 12 or OpenGL support; every other command works
 without them.
@@ -33,6 +36,7 @@ workflow can use a repository environment and trusted publishing.
    cargo fmt -- --check
    cargo clippy --locked --all-targets -- -D warnings
    cargo test --locked
+   cargo test --locked --no-default-features --features serde
    cargo package --locked
    cargo publish --dry-run --locked
    ```

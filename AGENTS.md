@@ -18,6 +18,9 @@
 - Keep the MSRV (Rust 1.88, `rust-toolchain.toml`). Several GUI crates are held
   back for it (eframe/egui 0.33, egui-wgpu 0.33, rapier3d 0.32); check
   `rust-version` before bumping them.
+- Keep `src/lib.rs` usable with `default-features = false` (only `rand`).
+  Dependencies for the CLI, TUI or 3D window are optional and enabled by the
+  `app` feature.
 - New dependencies must pass `cargo deny check licenses bans sources`. Prefer a
   scoped exception in `deny.toml` over widening the allow list.
 
@@ -30,6 +33,9 @@ cargo run -- 2d10+4
 cargo test
 cargo fmt -- --check
 cargo clippy --all-targets -- -D warnings
+# The library on its own, as other projects use it:
+cargo test --no-default-features --features serde
+cargo run --example library --no-default-features
 ```
 
 ## Code map

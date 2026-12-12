@@ -30,16 +30,6 @@ roll --version
 | `4d6kh3` | Roll 4d6, keep the highest 3 (D&D ability scores) |
 | `4d6kl1` | Roll 4d6, keep the lowest 1 |
 
-### Theoretical statistics
-
-Use `--stats` to print the theoretical min, max, and mean alongside any output:
-
-```
-roll 2d6+3 --stats
-# 2d6+3 => [5, 3] (+3) = 11
-#   [min=5, max=15, mean=10.00]
-```
-
 ### Probability estimation
 
 Use `--prob-ge` to calculate the chance of rolling at least a given value.
@@ -66,52 +56,6 @@ roll 2d6 --prob-eq 7       # P(2d6 == 7)
 roll 2d6 --prob-le 4       # P(2d6 <= 4)
 roll 2d6 --prob-range 6..9 # P(2d6 in 6..9)
 ```
-
-### JSON output
-
-Use `--json` with rolls, statistics, probability queries, or distributions to
-emit one machine-readable JSON document:
-
-```sh
-roll 4d6kh3 --json
-roll d20 --prob-ge 15 --json
-roll 1d4 --dist --json
-```
-
-Every document has `mode` (`roll`, `probability` or `distribution`) and the
-normalised `expression`. With `--stats` it also has
-`"stats": {"min", "max", "mean"}`.
-
-A roll lists every die, including the ones a keep rule drops. Advantage and
-disadvantage have two `attempts`, and `chosen` is the index of the attempt that
-counts:
-
-```json
-{"mode":"roll","expression":"4d6kh3","total":15,"flat_bonus":0,"chosen":0,
- "attempts":[{"total":15,"dice":[{"group":0,"sides":6,"value":4,"kept":true},
-   {"group":0,"sides":6,"value":4,"kept":false},
-   {"group":0,"sides":6,"value":6,"kept":true},
-   {"group":0,"sides":6,"value":5,"kept":true}]}]}
-```
-
-Probabilities are fractions between `0.0` and `1.0`. `simulations` appears only
-when the value was estimated rather than computed exactly:
-
-```json
-{"mode":"probability","expression":"1d20","query":{"operator":">=","value":15},
- "probability":0.3,"exact":true}
-```
-
-`query` is `{"operator": ">=" | "<=" | "==", "value"}` or
-`{"operator": "in", "min", "max"}`. A distribution has one row per total, in
-order:
-
-```json
-{"mode":"distribution","expression":"1d4","simulations":1000000,
- "distribution":[{"total":1,"count":250112,"probability":0.250112}, ...]}
-```
-
-An invalid expression prints `{"error": "..."}` and exits with status 1.
 
 ### Distribution histogram
 
@@ -227,7 +171,7 @@ next session.
 
 d4, d6, d8, d10, d12 and d20 are thrown in 3D, up to 30 dice per roll. Other
 sizes, such as d3 or d100, are rolled and counted but only listed as numbers.
-`--3d` cannot be combined with the probability, distribution, JSON, REPL or TUI
+`--3d` cannot be combined with the probability, distribution, REPL or TUI
 options.
 
 The window is part of every build; no extra features or system packages are
@@ -235,6 +179,50 @@ needed to install `roll`. It draws with the GPU through Vulkan, Metal, DirectX
 12 or OpenGL, whichever the system offers. On Linux it needs a graphical
 session (X11 or Wayland) when it opens; plain rolls, the REPL and the TUI keep
 working over SSH and on machines without a display.
+
+## Using roll as a library
+
+The dice parser, roller and probability functions are a Rust library, `roll`,
+in the same `rollcli` package. Turn off the default features to leave out the
+command line, the TUI and the 3D window; the library then depends only on
+`rand`:
+
+```toml
+[dependencies]
+rollcli = { version = "0.6", default-features = false }
+# Serialize / Deserialize for the expression and roll types:
+# rollcli = { version = "0.6", default-features = false, features = ["serde"] }
+```
+
+The library is imported as `roll`:
+
+```rust
+use roll::{DiceExpr, ProbabilityQuery, exact_query_probability, roll_detailed};
+
+// Parse and roll in one call.
+let total = roll::roll("4d6kh3")?.total;
+
+// Or parse once, then roll with any `rand::Rng` (seeded ones included).
+let expr: DiceExpr = "adv d20+5".parse()?;
+let result = roll_detailed(&expr, &mut rand::rng());
+for die in &result.attempts[result.chosen].dice {
+    println!("d{} = {} (kept: {})", die.sides, die.value, die.kept);
+}
+
+let p = exact_query_probability(&"d20+5".parse()?, ProbabilityQuery::AtLeast(15));
+```
+
+`roll_detailed()` keeps every die, including those dropped by `kh`/`kl` and
+both advantage attempts; `roll_value()` returns only the total, and
+`roll_stats()`, `compute_distribution()` and `estimate_query_probability()`
+give bounds, histograms and simulated probabilities. See
+[`examples/library.rs`](examples/library.rs) (`cargo run --example library
+--no-default-features`) and the API documentation on docs.rs.
+
+| Feature | Default | Adds |
+|---|---|---|
+| `app` | yes | The `roll` and `roll-dice` executables, the TUI and the 3D window |
+| `serde` | no | `Serialize` and `Deserialize` for the library types |
 
 ## Building
 

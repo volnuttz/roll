@@ -4,31 +4,61 @@
 //! Supports standard dice notation (e.g. `2d10+4`), advantage/disadvantage,
 //! keep-highest/lowest (`4d6kh3`), and Monte Carlo / exact probability estimation.
 //!
+//! The package is published as `rollcli` and the library is named `roll`. To
+//! use only the library, without the command-line, terminal and 3D window
+//! dependencies, turn off the default features:
+//!
+//! ```toml
+//! [dependencies]
+//! rollcli = { version = "0.6", default-features = false }
+//! ```
+//!
+//! Add `features = ["serde"]` for `Serialize` and `Deserialize` on the
+//! expression and roll types.
+//!
 //! # Examples
 //!
-//! ```
-//! use roll::{parse_expr, Modifier};
+//! Roll an expression in one call:
 //!
-//! let expr = parse_expr("2d10+4").unwrap();
+//! ```
+//! let roll = roll::roll("4d6kh3+2").unwrap();
+//! assert!((5..=20).contains(&roll.total));
+//! ```
+//!
+//! Parse once, then roll with your own random number generator, inspect the
+//! dice or compute probabilities:
+//!
+//! ```
+//! use roll::{DiceExpr, Modifier, ProbabilityQuery, exact_query_probability, roll_detailed};
+//!
+//! let expr: DiceExpr = "2d10+4".parse().unwrap();
 //! assert_eq!(expr.flat_bonus, 4);
 //! assert_eq!(expr.modifier, Modifier::None);
-//! assert_eq!(expr.groups.len(), 1);
 //! assert_eq!(expr.groups[0].count, 2);
 //! assert_eq!(expr.groups[0].sides, 10);
+//!
+//! let roll = roll_detailed(&expr, &mut rand::rng());
+//! assert_eq!(roll.attempts[0].dice.len(), 2);
+//!
+//! let p = exact_query_probability(&expr, ProbabilityQuery::AtLeast(24)).unwrap();
+//! assert!((p - 0.01).abs() < 1e-12);
 //! ```
 
 use rand::Rng;
-use serde::Serialize;
+#[cfg(feature = "serde")]
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fmt::Write as _;
+use std::str::FromStr;
 
 // The front ends shared by the `roll` and `roll-dice` executables. They are
 // not part of the stable library API.
+#[cfg(feature = "app")]
 #[doc(hidden)]
 #[allow(clippy::pedantic)]
 pub mod dice3d;
-#[doc(hidden)]
+#[cfg(feature = "app")]
 #[doc(hidden)]
 #[allow(clippy::pedantic)]
 pub mod tui;
@@ -63,6 +93,7 @@ impl std::error::Error for ParseError {}
 
 /// Keep rule applied to a dice group after rolling.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum Keep {
     /// Keep all dice (default).
     All,
@@ -74,6 +105,7 @@ pub enum Keep {
 
 /// Modifier applied to a dice roll (advantage, disadvantage, or none).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum Modifier {
     None,
     Advantage,
@@ -82,6 +114,7 @@ pub enum Modifier {
 
 /// A group of identical dice, e.g. `2d10` means 2 ten-sided dice.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct DiceGroup {
     pub count: u32,
     pub sides: u32,
@@ -90,6 +123,7 @@ pub struct DiceGroup {
 
 /// A parsed dice expression such as `adv 2d10+1d4+3`.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct DiceExpr {
     pub modifier: Modifier,
     pub groups: Vec<DiceGroup>,
@@ -126,7 +160,8 @@ impl fmt::Display for DiceExpr {
 /// Theoretical statistics for a dice expression (min, max, mean).
 ///
 /// Computed analytically; does not account for advantage/disadvantage.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct RollStats {
     pub min: i64,
     pub max: i64,
@@ -135,6 +170,7 @@ pub struct RollStats {
 
 /// A condition evaluated against a roll result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum ProbabilityQuery {
     AtLeast(i64),
     AtMost(i64),
@@ -280,6 +316,15 @@ pub fn parse_expr(input: &str) -> Result<DiceExpr, ParseError> {
     })
 }
 
+impl FromStr for DiceExpr {
+    type Err = ParseError;
+
+    /// Same as [`parse_expr`].
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        parse_expr(s)
+    }
+}
+
 // ── Rolling ───────────────────────────────────────────────────────────────────
 
 /// Roll the dice once, returning the total and the kept dice per group.
@@ -364,7 +409,8 @@ pub fn roll_verbose(expr: &DiceExpr, rng: &mut impl Rng) -> (i64, String) {
 }
 
 /// A single physical die in a [`DetailedRoll`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct DieRoll {
     /// Index of the [`DiceGroup`] this die belongs to.
     pub group: usize,
@@ -376,7 +422,8 @@ pub struct DieRoll {
 }
 
 /// One full roll of an expression's dice, before advantage/disadvantage.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct RollAttempt {
     /// Every die rolled, in group order and roll order (unsorted).
     pub dice: Vec<DieRoll>,
@@ -386,7 +433,8 @@ pub struct RollAttempt {
 
 /// A roll that keeps every die, including dropped ones, so it can be shown
 /// die by die (for example in the 3D dice window).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct DetailedRoll {
     /// One attempt normally; two for advantage or disadvantage.
     pub attempts: Vec<RollAttempt>,
@@ -453,6 +501,19 @@ pub fn roll_detailed(expr: &DiceExpr, rng: &mut impl Rng) -> DetailedRoll {
         chosen,
         total,
     }
+}
+
+/// Parse `input` and roll it with the thread-local random number generator.
+///
+/// A shortcut for [`parse_expr`] followed by [`roll_detailed`]; parse once and
+/// call [`roll_detailed`] to roll the same expression repeatedly or with a
+/// seeded generator.
+///
+/// # Errors
+///
+/// Returns a [`ParseError`] if the expression is malformed.
+pub fn roll(input: &str) -> Result<DetailedRoll, ParseError> {
+    Ok(roll_detailed(&parse_expr(input)?, &mut rand::rng()))
 }
 
 /// Format roll results as a human-readable string like `[3, 5] + [2]`.
