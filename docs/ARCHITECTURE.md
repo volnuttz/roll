@@ -23,7 +23,10 @@ The repository is a Cargo workspace with two published packages:
 | `crates/roll-core/src/probability.rs` | `ProbabilityQuery`, exact (convolution) and simulated probabilities. |
 | `crates/roll-core/examples/basic.rs` | Using `roll-core` on its own. |
 | `src/lib.rs` | Re-exports `roll-core`. |
-| `src/main.rs` | The `roll` executable: Clap argument parsing, command routing, REPL, and parse errors underlined from their span. |
+| `src/main.rs` | The `roll` executable: reads the flags and starts the command line, REPL, TUI or 3D window. |
+| `src/cli/mod.rs` | Clap flags (`Cli`), the probability query they ask for, and `SIMS`. |
+| `src/cli/oneshot.rs` | One expression from the command line: roll, probability or distribution, and parse errors underlined from their span. |
+| `src/cli/repl.rs` | `--repl`: one expression per line. |
 | `src/tui/mod.rs` | Terminal setup/teardown (raw mode, mouse capture) and the TUI event loop. |
 | `src/tui/app.rs` | TUI state: prompt and dice pool, roll queue, throw animation, tumbling total, result, history, and theme choices. |
 | `src/tui/event.rs` | Keyboard and mouse handling and state transitions. |

@@ -9,7 +9,7 @@ Use this skill for parser, rolling, probability, CLI, TUI, or 3D
 window work.
 
 1. Identify the affected layer: `crates/roll-core/src/` (the `roll-core`
-   library: `parse.rs`, `roll.rs`, `probability.rs`, ...) for core behavior, `src/main.rs`
+   library: `parse.rs`, `roll.rs`, `probability.rs`, ...) for core behavior, `src/main.rs` and `src/cli/`
    for command-line behavior, `src/tui/` for terminal UI state,
    events, and rendering, `src/gui/` for the `--gui` window (app/UI in
    `app/`, GPU drawing in `render.rs` and `shader.wgsl`), or `src/shared/` for
