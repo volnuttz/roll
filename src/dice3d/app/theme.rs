@@ -90,8 +90,8 @@ pub(super) fn apply_style(ctx: &egui::Context, colors: &Colors, light: bool) {
     visuals.extreme_bg_color = colors.panel;
     visuals.override_text_color = Some(colors.text);
     visuals.selection.bg_fill = colors.accent.gamma_multiply(0.5);
-    visuals.selection.stroke = Stroke::new(1.0, colors.accent);
-    visuals.text_cursor.stroke = Stroke::new(2.0, colors.accent);
+    visuals.selection.stroke = Stroke::new(1.0_f32, colors.accent);
+    visuals.text_cursor.stroke = Stroke::new(2.0_f32, colors.accent);
     for w in [
         &mut visuals.widgets.inactive,
         &mut visuals.widgets.hovered,
