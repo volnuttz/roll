@@ -5,6 +5,13 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## 0.7.0
+
+The `--gui` and `--tui` front ends show the odds of a roll and how rare its
+total was, and throw d100 in 3D. The dice library is released as
+[`roll-core`](https://crates.io/crates/roll-core) 0.2.0, with breaking
+changes; see **Changed**. The Linux binary runs on glibc 2.31 and newer again.
+
 ### Added
 
 - `--gui` and `--tui` show the odds of the roll in the prompt: its range,

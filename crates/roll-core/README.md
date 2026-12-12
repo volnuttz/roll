@@ -7,7 +7,7 @@ works in `no_std` (with `alloc`) and WebAssembly.
 
 ```toml
 [dependencies]
-roll-core = "0.1"
+roll-core = "0.2"
 ```
 
 ```rust
@@ -78,7 +78,7 @@ for example a `rand::rngs::SmallRng` or a ChaCha generator seeded from
 `crypto.getRandomValues` in the browser:
 
 ```toml
-roll-core = { version = "0.1", default-features = false }
+roll-core = { version = "0.2", default-features = false }
 ```
 
 ```rust,ignore

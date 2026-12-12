@@ -384,7 +384,11 @@ impl DiceApp {
             let center = at(placement.position);
             let edge = at(placement.position + Vec3::X * self.table_scale * 1.15);
             let radius = (edge.x - center.x).abs().max(8.0) * (1.0 + 0.08 * pulse);
-            for (grow, width, alpha) in [(0.0, 2.5, 0.9), (4.0, 4.0, 0.35), (9.0, 6.0, 0.15)] {
+            for (grow, width, alpha) in [
+                (0.0, 2.5_f32, 0.9),
+                (4.0, 4.0_f32, 0.35),
+                (9.0, 6.0_f32, 0.15),
+            ] {
                 painter.circle_stroke(
                     center,
                     radius + grow,
