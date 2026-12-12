@@ -117,7 +117,7 @@ impl DiceApp {
                             pos2(rect.center().x + x, rect.center().y),
                             6.0,
                             rgb(c),
-                            Stroke::new(1.5, colors.bg),
+                            Stroke::new(1.5_f32, colors.bg),
                         );
                     };
                     dot(-4.0, self.settings.tray);
@@ -138,7 +138,7 @@ impl DiceApp {
                                 pos2(rect.center().x - 7.0, y),
                                 pos2(rect.center().x + 7.0, y),
                             ],
-                            Stroke::new(1.5, ink),
+                            Stroke::new(1.5_f32, ink),
                         );
                     }
                 })
@@ -189,7 +189,7 @@ impl DiceApp {
                                     colors.panel
                                 })
                                 .stroke(Stroke::new(
-                                    1.0,
+                                    1.0_f32,
                                     if selected { colors.accent } else { colors.line },
                                 ))
                                 .corner_radius(CornerRadius::same(8))
@@ -239,7 +239,7 @@ impl DiceApp {
         painter.rect_stroke(
             rim.shrink(1.0),
             17.0,
-            Stroke::new(2.0, colors.rim_hi),
+            Stroke::new(2.0_f32, colors.rim_hi),
             StrokeKind::Inside,
         );
         let inner = rim.shrink(12.0);
@@ -553,7 +553,7 @@ fn chip_job(rolled: &Rolled, colors: &Colors) -> egui::text::LayoutJob {
             });
             format.background = colors.chip;
             if !die.kept {
-                format.strikethrough = Stroke::new(1.0, colors.muted);
+                format.strikethrough = Stroke::new(1.0_f32, colors.muted);
             }
             job.append(&format!(" {} ", die.value), 0.0, format);
         }
@@ -611,7 +611,7 @@ fn icon_button(
 fn popup_frame(colors: &Colors) -> egui::Frame {
     egui::Frame::new()
         .fill(colors.panel)
-        .stroke(Stroke::new(1.0, colors.line))
+        .stroke(Stroke::new(1.0_f32, colors.line))
         .corner_radius(CornerRadius::same(14))
         .inner_margin(14)
         .shadow(egui::Shadow {
@@ -641,7 +641,7 @@ fn swatches(ui: &mut egui::Ui, list: &[(&str, [u8; 3])], value: &mut [u8; 3], co
                 rect.center(),
                 12.0,
                 rgb(*color),
-                Stroke::new(2.0, if selected { colors.accent } else { colors.line }),
+                Stroke::new(2.0_f32, if selected { colors.accent } else { colors.line }),
             );
             if response.on_hover_text(*name).clicked() {
                 *value = *color;
@@ -656,7 +656,7 @@ fn swatches(ui: &mut egui::Ui, list: &[(&str, [u8; 3])], value: &mut [u8; 3], co
             ui.painter().rect_stroke(
                 response.rect.expand(2.0),
                 4.0,
-                Stroke::new(2.0, colors.accent),
+                Stroke::new(2.0_f32, colors.accent),
                 StrokeKind::Outside,
             );
         }
@@ -679,8 +679,8 @@ fn draw_die_icon(painter: &egui::Painter, rect: Rect, sides: u32, fill: Color32)
     } else {
         [0xe9, 0xe2, 0xda]
     });
-    let edge = Stroke::new(1.5, ink);
-    let thin = Stroke::new(1.0, ink.gamma_multiply(0.7));
+    let edge = Stroke::new(1.5_f32, ink);
+    let thin = Stroke::new(1.0_f32, ink.gamma_multiply(0.7));
     let (outline, lines): (Vec<Pos2>, Vec<[Pos2; 2]>) = match sides {
         4 => (
             vec![p(20.0, 4.0), p(37.0, 34.0), p(3.0, 34.0)],
