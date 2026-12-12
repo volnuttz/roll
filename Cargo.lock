@@ -3318,6 +3318,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e27ee8bb91ca0adcf0ecb116293afa12d393f9c2b9b9cd54d33e8078fe19839"
 
 [[package]]
+name = "roll-core"
+version = "0.1.0"
+dependencies = [
+ "rand 0.9.2",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "rollcli"
 version = "0.5.0"
 dependencies = [
@@ -3330,8 +3339,8 @@ dependencies = [
  "rand 0.9.2",
  "rapier3d",
  "ratatui",
+ "roll-core",
  "serde",
- "serde_json",
  "winresource",
 ]
 

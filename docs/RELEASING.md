@@ -1,6 +1,8 @@
 # Releasing rollcli
 
-`rollcli` is distributed in two complementary ways:
+The workspace publishes two crates to crates.io: `roll-core`, the dice
+library, and `rollcli`, which depends on it. `rollcli` is distributed in two
+complementary ways:
 
 - crates.io provides `cargo install rollcli`.
 - GitHub Releases provides prebuilt `roll` binaries for users who do not have
@@ -23,8 +25,12 @@ workflow can use a repository environment and trusted publishing.
 
 ## Release checklist
 
-1. Create a release branch and update `version` in `Cargo.toml`, regenerate
-   `Cargo.lock` through Cargo if needed, and update the Unreleased changelog.
+1. Create a release branch and update `version` in `Cargo.toml`. If
+   `crates/roll-core` changed since its last release, bump its `version` in
+   `crates/roll-core/Cargo.toml` too (semver: a breaking API change bumps the
+   minor version while it is 0.x) and the matching `roll-core` requirement in
+   the root `Cargo.toml`. Regenerate `Cargo.lock` through Cargo if needed, and
+   update the Unreleased changelog.
 2. Open a pull request into `main`; do not bypass its required quality,
    dependency-policy, and platform checks.
 3. On the final release commit, run:
@@ -33,17 +39,28 @@ workflow can use a repository environment and trusted publishing.
    cargo fmt -- --check
    cargo clippy --locked --all-targets -- -D warnings
    cargo test --locked
-   cargo package --locked
-   cargo publish --dry-run --locked
+   cargo test --locked -p roll-core --no-default-features
+   cargo test --locked -p roll-core --all-features
+   cargo +stable package --workspace --locked
+   cargo publish --dry-run --locked -p roll-core
    ```
+
+   `cargo package --workspace` packages `rollcli` against the local
+   `roll-core`; it needs Cargo 1.90 or later, hence `+stable`. A dry run of
+   `rollcli` alone only works once its `roll-core` version is on crates.io.
 
 4. Merge the approved pull request and verify the required workflows passed for
    the exact merged commit.
-5. Publish the verified package from that commit:
+5. Publish the verified packages from that commit, `roll-core` first (skip it
+   if its version is already on crates.io):
 
    ```sh
-   cargo publish --locked
+   cargo publish --locked -p roll-core
+   cargo publish --locked -p rollcli
    ```
+
+   The release workflow packages `rollcli` against the published `roll-core`,
+   so both must be on crates.io before the tag is pushed.
 
 6. Create and push the matching annotated tag. For version `0.3.5`, use:
 

@@ -1,16 +1,22 @@
 # Architecture
 
-`rollcli` is a Rust package with a reusable core library and two thin
-executables. The published package is `rollcli`; the library and the
-command-line binary are named `roll`, and `roll-dice` opens the 3D window as a
-desktop app.
+The repository is a Cargo workspace with two published packages:
+
+- `roll-core` (`crates/roll-core/`): the dice library. `no_std` with `alloc`,
+  depending only on `rand` (plus optional `serde`), so other projects,
+  embedded targets and WebAssembly can use it.
+- `rollcli` (the repository root): the `roll` command-line binary, the
+  `roll-dice` desktop app, and the TUI and 3D window they share. Its library,
+  also named `roll`, re-exports `roll-core` so `use roll::...` keeps working.
 
 ## Module map
 
 | Path | Responsibility |
 | --- | --- |
-| `src/lib.rs` | Dice-expression parsing, random rolling, analytical statistics, exact and simulated probability, distribution rendering, and unit tests. |
-| `src/main.rs` | The `roll` executable: Clap argument parsing, command routing, and REPL. |
+| `crates/roll-core/src/lib.rs` | Dice-expression parsing with error spans, random rolling, analytical statistics, exact and simulated probability, distribution rendering, and unit tests. |
+| `crates/roll-core/examples/basic.rs` | Using `roll-core` on its own. |
+| `src/lib.rs` | Re-exports `roll-core` and declares the shared front-end modules. |
+| `src/main.rs` | The `roll` executable: Clap argument parsing, command routing, REPL, and parse errors underlined from their span. |
 | `src/bin/roll-dice.rs` | The `roll-dice` executable: opens the 3D window; a GUI program on Windows, so no console opens. |
 | `src/tui/mod.rs` | Terminal setup/teardown (raw mode, mouse capture) and the TUI event loop. |
 | `src/tui/app.rs` | TUI state: prompt and dice pool, roll queue, throw animation, tumbling total, result, history, and theme choices. |
@@ -29,8 +35,22 @@ desktop app.
 
 The TUI and the 3D window are library modules so both executables
 share them. They are `#[doc(hidden)]` and not part of the stable library API.
-`build.rs` embeds the Windows icon, and `packaging/` holds the icon and the
-macOS and Linux launcher files (see `docs/RELEASING.md`).
+
+## roll-core boundaries
+
+`roll-core` stays free of front-end dependencies and of `std`: use `core` and
+`alloc`, and take a `rand::Rng` argument instead of reaching for a global
+generator. The default `std` feature only adds `roll()`, which uses the
+thread-local generator; `serde` adds `Serialize` / `Deserialize`. CI builds the
+crate for `thumbv7em-none-eabi` and `wasm32-unknown-unknown`, and tests it with
+no features and with all of them.
+
+`ParseError` carries a `#[non_exhaustive]` `ParseErrorKind` and a byte span of
+the input, so new error kinds are not breaking changes. Parsing lowercases
+with `to_ascii_lowercase()`, which keeps byte offsets, so spans index the
+caller's string. `DiceExpr` has methods (`roll`, `roll_total`, `stats`,
+`exact_probability`, `estimate_probability`, `distribution`) that wrap the free
+functions; keep both in step.
 
 ## Command flow
 
@@ -41,7 +61,8 @@ CLI arguments
 ```
 
 Normal rolls use `roll_verbose()` for output or `roll_value()` where only a
-total is needed. `roll_stats()` supplies analytical minimum, maximum, and mean.
+total is needed. `roll_stats()` supplies analytical minimum, maximum, and mean
+(used by the 3D window, and available to library users).
 Probability requests use `exact_probability()` when supported, otherwise
 `estimate_probability()`; full histograms use `compute_distribution()` and
 `render_distribution()`.
@@ -80,16 +101,17 @@ face's number. Rolls are printed to the terminal after the TUI closes.
 ## Core types
 
 - `DiceExpr`: parsed expression containing modifier, dice groups, and flat
-  bonus.
+  bonus. Implements `FromStr` (same as `parse_expr()`) and `Display`.
 - `Modifier`: no modifier, advantage, or disadvantage.
 - `DiceGroup`: dice count, sides, and optional keep rule.
 - `Keep`: keep all, the highest `N`, or the lowest `N` dice.
-- `ParseError`: typed parser failure that implements `Display` and `Error`.
+- `ParseError` / `ParseErrorKind`: parser failure with a kind and a byte span
+  of the input; implements `Display` and `Error`.
 - `DetailedRoll` / `RollAttempt` / `DieRoll`: every die from `roll_detailed()`,
   with kept/dropped flags and both advantage attempts.
 
 ## Change boundaries
 
 Parser changes affect the public expression language and should include tests
-in `src/lib.rs` and examples in `docs/DICE-SYNTAX.md`. TUI changes should keep
+in `crates/roll-core/src/lib.rs` and examples in `docs/DICE-SYNTAX.md`. TUI changes should keep
 state transitions in `app.rs`/`event.rs` separate from rendering in `ui.rs`.

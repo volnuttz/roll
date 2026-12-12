@@ -11,24 +11,32 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `~/.config/roll/presets.toml`. Preset names are no longer accepted by
   `roll`, `--tui`, `--3d` or `roll-dice`.
 - The `-n` / `--times` option.
+- The `--stats` and `--json` options. `roll_stats()` remains in the library.
 
 ### Changed
 
-- **Breaking:** the `--json` documents have new shapes (see the README):
-  - A roll gives its `total` and every die in `attempts` (both attempts for
-    advantage or disadvantage, with dropped dice marked `"kept": false`),
-    instead of a `rolls` array with a text `breakdown`.
-  - A distribution is a `distribution` array of `{total, count, probability}`
-    rows in total order, instead of a `counts` object keyed by strings.
-  - A probability `query` is `{operator, value}` or `{operator, min, max}`,
-    instead of `{operator, bounds}`, and `percent` is gone.
-  - `stats` and `simulations` are left out rather than `null` when they do
-    not apply.
-- An invalid expression now exits with status 1. With `--json` it prints
-  `{"error": "..."}`.
+- An invalid expression now exits with status 1.
+- **Breaking (library):** the dice library is now the separate `roll-core`
+  crate (`crates/roll-core/`), which depends only on `rand`. The `rollcli`
+  package re-exports it as `roll`, so `use roll::...` still works.
+- **Breaking (library):** `ParseError` is a struct with `kind()` (a
+  `#[non_exhaustive]` `ParseErrorKind` with the former variants) and `span()`,
+  the byte range of the input the error refers to. Upper-case letters are
+  lowercased as ASCII only.
+- **Breaking (library):** `Serialize` on the library types is behind
+  `roll-core`'s opt-in `serde` feature, which also adds `Deserialize`.
+- `roll` and `--repl` underline the part of an invalid expression that is
+  wrong.
 
 ### Added
 
+- `roll-core`, the dice library on its own: `no_std` (with `alloc`) without
+  its default `std` feature, tested in CI for `thumbv7em-none-eabi` and
+  `wasm32-unknown-unknown`, with an optional `serde` feature (`Serialize` and
+  `Deserialize`) and an example (`cargo run -p roll-core --example basic`).
+- `roll()`, which parses and rolls an expression in one call; `FromStr` for
+  `DiceExpr`; and `DiceExpr` methods `roll`, `roll_total`, `stats`,
+  `exact_probability`, `estimate_probability` and `distribution`.
 - `roll-dice`, a second executable that opens the 3D dice window directly, for
   desktop launchers. On Windows it has the app icon and opens without a
   console. Releases add a macOS **Roll Dice.app** in a `.dmg`, and Linux

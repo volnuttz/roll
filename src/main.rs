@@ -1,11 +1,8 @@
 use clap::Parser;
 use roll::{
-    DetailedRoll, DiceExpr, ProbabilityQuery, compute_distribution, dice3d,
-    estimate_query_probability, exact_query_probability, parse_expr, render_distribution,
-    roll_detailed, roll_stats, roll_verbose, tui,
+    ParseError, ProbabilityQuery, compute_distribution, dice3d, estimate_query_probability,
+    exact_query_probability, parse_expr, render_distribution, roll_verbose, tui,
 };
-use serde_json::{Value, json};
-use std::collections::BTreeMap;
 use std::io::Write as _;
 
 #[derive(Parser)]
@@ -38,14 +35,6 @@ struct Cli {
     #[arg(long, value_name = "MIN..MAX", value_parser = parse_probability_range, conflicts_with_all = ["prob_ge", "prob_eq", "prob_le"])]
     prob_range: Option<(i64, i64)>,
 
-    /// Print theoretical min, max, and mean for the expression
-    #[arg(long)]
-    stats: bool,
-
-    /// Emit machine-readable JSON
-    #[arg(long)]
-    json: bool,
-
     /// Enter interactive REPL mode (type expressions, 'quit' to exit)
     #[arg(long)]
     repl: bool,
@@ -59,7 +48,7 @@ struct Cli {
         long = "3d",
         conflicts_with_all = [
             "dist", "prob_ge", "prob_eq", "prob_le", "prob_range",
-            "stats", "json", "repl", "tui",
+            "repl", "tui",
         ]
     )]
     three_d: bool,
@@ -87,42 +76,19 @@ struct HandleOptions {
     dist: bool,
     query: Option<ProbabilityQuery>,
     sims: u64,
-    show_stats: bool,
-    json_output: bool,
 }
 
 /// Roll, query or chart one expression and print the result.
 ///
 /// # Errors
-/// If the expression does not parse; the message has not been printed.
+/// If the expression does not parse; the error has not been printed.
 fn handle_expression(
     input: &str,
     options: HandleOptions,
     rng: &mut impl rand::Rng,
-) -> Result<(), String> {
-    let HandleOptions {
-        dist,
-        query,
-        sims,
-        show_stats,
-        json_output,
-    } = options;
-    let expr = parse_expr(input).map_err(|e| e.to_string())?;
-
-    if json_output {
-        let mut doc = if dist {
-            distribution_json(&expr, &compute_distribution(&expr, sims, rng), sims)
-        } else if let Some(query) = query {
-            probability_json(&expr, query, sims, rng)
-        } else {
-            roll_json(&expr, &roll_detailed(&expr, rng))
-        };
-        if show_stats {
-            doc["stats"] = json!(roll_stats(&expr));
-        }
-        println!("{doc}");
-        return Ok(());
-    }
+) -> Result<(), ParseError> {
+    let HandleOptions { dist, query, sims } = options;
+    let expr = parse_expr(input)?;
 
     if dist {
         let counts = compute_distribution(&expr, sims, rng);
@@ -155,75 +121,21 @@ fn handle_expression(
         }
     }
 
-    if show_stats {
-        let s = roll_stats(&expr);
-        println!("  [min={}, max={}, mean={:.2}]", s.min, s.max, s.mean);
-    }
     Ok(())
 }
 
-// ── JSON documents ────────────────────────────────────────────────────────────
-
-/// A roll with every die, dropped ones included, and both advantage attempts.
-fn roll_json(expr: &DiceExpr, roll: &DetailedRoll) -> Value {
-    json!({
-        "mode": "roll",
-        "expression": expr.to_string(),
-        "total": roll.total,
-        "flat_bonus": expr.flat_bonus,
-        "attempts": roll.attempts,
-        "chosen": roll.chosen,
-    })
-}
-
-/// A simulated distribution as `{total, count, probability}` rows in total order.
-fn distribution_json(expr: &DiceExpr, counts: &BTreeMap<i64, u64>, sims: u64) -> Value {
-    let rows: Vec<Value> = counts
-        .iter()
-        .map(|(&total, &count)| {
-            json!({
-                "total": total,
-                "count": count,
-                "probability": count as f64 / sims as f64,
-            })
-        })
-        .collect();
-    json!({
-        "mode": "distribution",
-        "expression": expr.to_string(),
-        "simulations": sims,
-        "distribution": rows,
-    })
-}
-
-/// A probability query; `simulations` appears only when the value is estimated.
-fn probability_json(
-    expr: &DiceExpr,
-    query: ProbabilityQuery,
-    sims: u64,
-    rng: &mut impl rand::Rng,
-) -> Value {
-    let exact = exact_query_probability(expr, query);
-    let probability = exact.unwrap_or_else(|| estimate_query_probability(expr, query, sims, rng));
-    let query = match query {
-        ProbabilityQuery::AtLeast(value) => json!({ "operator": ">=", "value": value }),
-        ProbabilityQuery::AtMost(value) => json!({ "operator": "<=", "value": value }),
-        ProbabilityQuery::Equal(value) => json!({ "operator": "==", "value": value }),
-        ProbabilityQuery::InclusiveRange(min, max) => {
-            json!({ "operator": "in", "min": min, "max": max })
-        }
+/// Print a parse error with the input underneath and a caret line under the
+/// part the error refers to.
+fn report_parse_error(input: &str, error: &ParseError) {
+    eprintln!("Error: {error}");
+    let span = error.span();
+    let (Some(before), Some(inside)) = (input.get(..span.start), input.get(span.clone())) else {
+        return;
     };
-    let mut doc = json!({
-        "mode": "probability",
-        "expression": expr.to_string(),
-        "query": query,
-        "probability": probability,
-        "exact": exact.is_some(),
-    });
-    if exact.is_none() {
-        doc["simulations"] = json!(sims);
-    }
-    doc
+    let indent = before.chars().count();
+    let width = inside.chars().count().max(1);
+    eprintln!("  {input}");
+    eprintln!("  {}{}", " ".repeat(indent), "^".repeat(width));
 }
 
 fn query_description(query: ProbabilityQuery) -> (&'static str, Vec<i64>) {
@@ -266,11 +178,9 @@ fn run_repl(rng: &mut impl rand::Rng) {
             dist: false,
             query: None,
             sims: sims_from_env(),
-            show_stats: false,
-            json_output: false,
         };
         if let Err(e) = handle_expression(line, options, rng) {
-            eprintln!("Error: {e}");
+            report_parse_error(line, &e);
         }
     }
 }
@@ -348,15 +258,9 @@ fn main() {
         dist: cli.dist,
         query,
         sims,
-        show_stats: cli.stats,
-        json_output: cli.json,
     };
     if let Err(e) = handle_expression(&input, options, &mut rng) {
-        if cli.json {
-            println!("{}", json!({ "error": e }));
-        } else {
-            eprintln!("Error: {e}");
-        }
+        report_parse_error(&input, &e);
         std::process::exit(1);
     }
 }
