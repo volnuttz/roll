@@ -13,7 +13,14 @@ The repository is a Cargo workspace with two published packages:
 
 | Path | Responsibility |
 | --- | --- |
-| `crates/roll-core/src/lib.rs` | Dice-expression parsing with error spans, random rolling, analytical statistics, exact and simulated probability, distribution rendering, and unit tests. |
+| `crates/roll-core/src/lib.rs` | Crate documentation and the public API, re-exported from the modules below (they are private, so every item stays at `roll_core::...`). |
+| `crates/roll-core/src/error.rs` | `ParseError` and `ParseErrorKind`. |
+| `crates/roll-core/src/expr.rs` | `DiceExpr`, `DiceGroup`, `Keep`, `Modifier`, `Display`, and the `DiceExpr` methods. |
+| `crates/roll-core/src/parse.rs` | `parse_expr()` and `FromStr`, with byte spans for errors and the total range check. |
+| `crates/roll-core/src/roll.rs` | Rolling: `roll_once`, `roll_value`, `roll_verbose`, `roll_detailed`, `roll()` and their result types. |
+| `crates/roll-core/src/stats.rs` | `RollStats` and `roll_stats()`. |
+| `crates/roll-core/src/distribution.rs` | Simulated distributions and the text histogram. |
+| `crates/roll-core/src/probability.rs` | `ProbabilityQuery`, exact (convolution) and simulated probabilities. |
 | `crates/roll-core/examples/basic.rs` | Using `roll-core` on its own. |
 | `src/lib.rs` | Re-exports `roll-core`. |
 | `src/main.rs` | The `roll` executable: Clap argument parsing, command routing, REPL, and parse errors underlined from their span. |
@@ -120,7 +127,7 @@ face's number. Rolls are printed to the terminal after the TUI closes.
 ## Change boundaries
 
 Parser changes affect the public expression language and should include tests
-in `crates/roll-core/src/lib.rs` and examples in `docs/DICE-SYNTAX.md`. TUI
+in `crates/roll-core/src/parse.rs` and examples in `docs/DICE-SYNTAX.md`. TUI
 and 3D window changes should keep state transitions in `app`/`event` separate
 from rendering in `ui`.
 
