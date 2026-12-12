@@ -5,6 +5,14 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+
+- `roll-dice`, a second executable that opens the 3D dice window directly, for
+  desktop launchers. On Windows it has the app icon and opens without a
+  console. Releases add a macOS **Roll Dice.app** in a `.dmg`, and Linux
+  archives include a desktop entry and icon.
+- The 3D window has an app icon (a d20 on the crimson tray).
+
 ### Changed
 
 - The TUI and the 3D window have a minimal layout: a borderless prompt, the

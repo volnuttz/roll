@@ -8,11 +8,11 @@ use super::geometry::{DRAWABLE_SIDES, DieModel};
 use super::physics::{self, Placement, Throw};
 use super::render::{self, DieDraw, GlyphAtlas, Palette, TrayScene};
 use super::{DICE, Rolled, TRAYS, ink_for, pool, roll_input};
+use crate::Modifier;
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontId, Id, Key, Layout, Pos2, Rect, RichText,
     Sense, Stroke, StrokeKind, Vec2, pos2, vec2,
 };
-use roll::Modifier;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::time::Instant;

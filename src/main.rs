@@ -1,14 +1,10 @@
-mod dice3d;
-mod tui;
-
 use clap::Parser;
+use roll::presets::{load as load_presets, save as save_presets};
 use roll::{
-    ProbabilityQuery, compute_distribution, estimate_query_probability, exact_query_probability,
-    parse_expr, render_distribution, roll_stats, roll_verbose,
+    ProbabilityQuery, compute_distribution, dice3d, estimate_query_probability,
+    exact_query_probability, parse_expr, render_distribution, roll_stats, roll_verbose, tui,
 };
-use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::collections::HashMap;
 use std::io::Write as _;
 
 #[derive(Parser)]
@@ -98,41 +94,6 @@ fn parse_probability_range(value: &str) -> Result<(i64, i64), String> {
         return Err("range minimum must not exceed maximum".to_string());
     }
     Ok((min, max))
-}
-
-// ── Presets ───────────────────────────────────────────────────────────────────
-
-#[derive(Serialize, Deserialize, Default)]
-struct Presets {
-    #[serde(default)]
-    presets: HashMap<String, String>,
-}
-
-fn presets_path() -> std::path::PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    std::path::PathBuf::from(home)
-        .join(".config")
-        .join("roll")
-        .join("presets.toml")
-}
-
-fn load_presets() -> Presets {
-    let path = presets_path();
-    if !path.exists() {
-        return Presets::default();
-    }
-    let content = std::fs::read_to_string(&path).unwrap_or_default();
-    toml::from_str(&content).unwrap_or_default()
-}
-
-fn save_presets(presets: &Presets) -> Result<(), String> {
-    let path = presets_path();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let content = toml::to_string(presets).map_err(|e| e.to_string())?;
-    std::fs::write(&path, content).map_err(|e| e.to_string())?;
-    Ok(())
 }
 
 // ── Roll handling ─────────────────────────────────────────────────────────────

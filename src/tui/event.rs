@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use super::app::{App, Focus};
 use super::layout::{Areas, BUTTONS, Button, hit};
-use roll::Modifier;
+use crate::Modifier;
 
 /// Poll for a crossterm event with the given timeout.
 /// Returns None on timeout.

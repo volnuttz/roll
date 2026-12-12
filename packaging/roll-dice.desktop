@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Roll Dice
+GenericName=Dice Roller
+Comment=Roll animated 3D dice for tabletop RPGs
+Exec=roll-dice %U
+Icon=roll-dice
+Terminal=false
+Categories=Game;BoardGame;
+Keywords=dice;d20;rpg;ttrpg;roll;
+StartupWMClass=roll-dice

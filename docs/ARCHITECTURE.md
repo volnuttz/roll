@@ -1,15 +1,18 @@
 # Architecture
 
-`rollcli` is a Rust package with a reusable core library and a thin executable.
-The published package is `rollcli`; both the binary and library are named
-`roll`.
+`rollcli` is a Rust package with a reusable core library and two thin
+executables. The published package is `rollcli`; the library and the
+command-line binary are named `roll`, and `roll-dice` opens the 3D window as a
+desktop app.
 
 ## Module map
 
 | Path | Responsibility |
 | --- | --- |
 | `src/lib.rs` | Dice-expression parsing, random rolling, analytical statistics, exact and simulated probability, distribution rendering, and unit tests. |
-| `src/main.rs` | Clap argument parsing, command routing, REPL, and named-preset persistence. |
+| `src/main.rs` | The `roll` executable: Clap argument parsing, command routing, and REPL. |
+| `src/bin/roll-dice.rs` | The `roll-dice` executable: opens the 3D window; a GUI program on Windows, so no console opens. |
+| `src/presets.rs` | Named-preset persistence. |
 | `src/tui/mod.rs` | Terminal setup/teardown (raw mode, mouse capture) and the TUI event loop. |
 | `src/tui/app.rs` | TUI state: prompt and dice pool, roll queue, throw animation, tumbling total, result, history, and theme choices. |
 | `src/tui/event.rs` | Keyboard and mouse handling and state transitions. |
@@ -24,6 +27,11 @@ The published package is `rollcli`; both the binary and library are named
 | `src/dice3d/physics.rs` | rapier3d throw simulation, recorded ahead of time, and detection of the face that lands on top. |
 | `src/dice3d/render.rs` | wgpu pipelines inside egui's render pass, glyph atlas for die numbers, and per-frame scene building. |
 | `src/dice3d/shader.wgsl` | Shaders for the felt, contact shadows, dice bodies, and numbers. |
+
+The TUI, the 3D window and presets are library modules so both executables
+share them. They are `#[doc(hidden)]` and not part of the stable library API.
+`build.rs` embeds the Windows icon, and `packaging/` holds the icon and the
+macOS and Linux launcher files (see `docs/RELEASING.md`).
 
 ## Command flow
 
