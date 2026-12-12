@@ -60,7 +60,27 @@ jobs:
       - name: Install target
         run: rustup target add ${{ matrix.target }}
       - name: Build release binary
+        if: runner.os != 'Linux'
         run: cargo build --locked --release --target ${{ matrix.target }}
+      # ubuntu-latest's glibc is too new for many desktops (26.04 has 2.43,
+      # 24.04 LTS has 2.39), and a binary only runs on the glibc it was linked
+      # against or newer. Building on Debian 11 keeps the floor at glibc 2.31:
+      # Ubuntu 20.04+, Debian 11+. The image is pinned by digest.
+      - name: Build release binary (Linux, on Debian 11)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src \
+            rust:1.88-slim-bullseye@sha256:df5e57ec8ee5995138c316c3c35fc115413e0c072c78bd3ee593bc5f22aed512 \
+            sh -c 'cargo build --locked --release --target ${{ matrix.target }} && chown -R "$1" target' \
+            sh "$(id -u):$(id -g)"
+      - name: Check the glibc floor (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          need=$(objdump -T "target/${{ matrix.target }}/release/roll" | grep -oE 'GLIBC_[0-9.]+' | sort -uV | tail -n 1)
+          echo "roll needs $need"
+          test "$(printf '%s\n' "$need" GLIBC_2.31 | sort -V | tail -n 1)" = GLIBC_2.31
       - name: Smoke-test release binary (Unix)
         if: runner.os != 'Windows'
         shell: bash

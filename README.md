@@ -237,7 +237,8 @@ cargo install rollcli
 Prebuilt Linux, macOS, and Windows archives are available from the
 [GitHub Releases](https://github.com/volnuttz/roll/releases) page. Verify the
 download against the accompanying `SHA256SUMS.txt`, then place the `roll`
-binary on your `PATH`.
+binary on your `PATH`. The Linux binary needs glibc 2.31 or newer (Ubuntu
+20.04, Debian 11, Fedora 32 or later).
 
 ## License
 
