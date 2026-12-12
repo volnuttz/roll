@@ -63,6 +63,7 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
 
 # The 3D dice simulate a throw before animating it; unoptimised physics makes
 # that noticeably slow in debug builds.

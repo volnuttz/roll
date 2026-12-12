@@ -3,8 +3,9 @@
 
 use super::theme::{Colors, Settings, apply_style, rgb};
 use super::{BUTTONS, DiceApp, INPUT_ID, Rolled, Shown, current_frame};
-use crate::dice3d::render::{self, DieDraw, TrayScene};
-use crate::dice3d::{DICE, TRAYS, ink_for, pool};
+use crate::gui::render::{self, DieDraw, TrayScene};
+use crate::shared::palette::{DICE, TRAYS, ink_for};
+use crate::shared::pool;
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontId, Id, Key, Layout, Pos2, Rect, RichText,
     Sense, Stroke, StrokeKind, pos2, vec2,

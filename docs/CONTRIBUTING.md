@@ -47,8 +47,9 @@ coverage target.
 
 - Keep dice syntax and CLI flags backward-compatible unless the issue and PR
   clearly describe a breaking change.
-- Add focused tests in `crates/roll-core/src/lib.rs` for parser, roll, probability, or
-  distribution changes.
+- Add focused tests in the `roll-core` module you change
+  (`crates/roll-core/src/parse.rs`, `roll.rs`, `probability.rs`,
+  `distribution.rs`, ...): each has its own `tests` module.
 - Keep terminal state/event logic separate from rendering when editing the TUI.
 - In the 3D window, keep results coming from `roll_detailed()`; the physics
   only animates them. Add tests for geometry and physics changes in their

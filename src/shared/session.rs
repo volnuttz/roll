@@ -1,49 +1,15 @@
-//! Native window with animated 3D dice (`roll --gui`).
-//!
-//! Built on eframe/egui with a wgpu renderer for the dice and rapier3d for the
-//! tumble. Everything is pure Rust: windowing and GPU libraries are loaded at
-//! run time, so no system packages are needed to build `roll`, and plain rolls
-//! keep working on machines without a display.
+//! Rolling an expression for the dice front ends (`--gui` and `--tui`).
 //!
 //! Rust stays the source of truth: every expression is parsed and rolled with
-//! `roll_detailed()` and printed to the terminal. The physics only decides how
-//! the dice tumble; the labels are then arranged so the faces that land on top
-//! show the rolled values.
+//! `roll_detailed()`. The result also says which dice are thrown in the tray;
+//! the physics only decides how they tumble.
 
-mod app;
-pub(crate) mod geometry;
-pub(crate) mod physics;
-pub(crate) mod pool;
-mod render;
-
-use eframe::egui;
-use roll::{DetailedRoll, parse_expr, roll_detailed, roll_stats};
+use crate::shared::sim::geometry;
+use roll::{DetailedRoll, ParseError, parse_expr, roll_detailed, roll_stats};
+use std::fmt::Write as _;
 
 /// More dice than this make the tray unreadable.
 const MAX_THROWN_DICE: usize = 30;
-
-/// Open the dice window. `initial` is rolled as soon as the window is ready.
-pub fn run(initial: Option<String>) -> Result<(), String> {
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("roll — 3D dice")
-            .with_app_id("roll")
-            .with_inner_size([960.0, 640.0])
-            .with_min_inner_size([560.0, 480.0]),
-        depth_buffer: 24,
-        multisampling: u16::try_from(render::MSAA_SAMPLES).unwrap_or(1),
-        ..Default::default()
-    };
-    eframe::run_native(
-        "roll",
-        options,
-        Box::new(move |cc| {
-            let app = app::DiceApp::new(cc, initial)?;
-            Ok(Box::new(app))
-        }),
-    )
-    .map_err(|e| e.to_string())
-}
 
 /// A die that will be thrown in the tray.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,47 +34,12 @@ pub struct Rolled {
     pub range: (i64, i64),
 }
 
-/// Tray colours offered by the theme panels.
-pub(crate) const TRAYS: [(&str, [u8; 3]); 6] = [
-    ("Crimson", [0x9c, 0x1d, 0x22]),
-    ("Forest", [0x1f, 0x5a, 0x3a]),
-    ("Navy", [0x1d, 0x35, 0x63]),
-    ("Plum", [0x4f, 0x24, 0x59]),
-    ("Charcoal", [0x2b, 0x2b, 0x2e]),
-    ("Sand", [0xa8, 0x87, 0x5e]),
-];
-
-/// Dice colours offered by the theme panels.
-pub(crate) const DICE: [(&str, [u8; 3]); 7] = [
-    ("Ivory", [0xef, 0xe6, 0xd8]),
-    ("Onyx", [0x1d, 0x1d, 0x20]),
-    ("Ruby", [0xb3, 0x17, 0x2b]),
-    ("Sapphire", [0x1f, 0x4f, 0xb5]),
-    ("Emerald", [0x17, 0x80, 0x4a]),
-    ("Gold", [0xd9, 0xa5, 0x20]),
-    ("Amethyst", [0x6b, 0x3f, 0xa0]),
-];
-
-/// Black or white, whichever reads better on `c`.
-pub(crate) fn ink_for(c: [u8; 3]) -> [u8; 3] {
-    let lin = |v: u8| {
-        let x = f32::from(v) / 255.0;
-        if x <= 0.039_28 {
-            x / 12.92
-        } else {
-            ((x + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    let luminance = 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
-    if luminance > 0.35 {
-        [0, 0, 0]
-    } else {
-        [255, 255, 255]
-    }
-}
-
 /// Parse, roll, and print the result to the terminal.
-pub fn roll_input(input: &str, rng: &mut impl rand::Rng) -> Result<Rolled, String> {
+///
+/// # Errors
+///
+/// The [`ParseError`] if `input` is not a dice expression.
+pub fn roll_input(input: &str, rng: &mut impl rand::Rng) -> Result<Rolled, ParseError> {
     let rolled = roll_quiet(input, rng)?;
     println!("{}", summary(&rolled));
     Ok(rolled)
@@ -125,9 +56,13 @@ pub(crate) fn summary(rolled: &Rolled) -> String {
 }
 
 /// Like [`roll_input`], without printing: for the full-screen TUI.
-pub(crate) fn roll_quiet(input: &str, rng: &mut impl rand::Rng) -> Result<Rolled, String> {
+///
+/// # Errors
+///
+/// The [`ParseError`] if `input` is not a dice expression.
+pub(crate) fn roll_quiet(input: &str, rng: &mut impl rand::Rng) -> Result<Rolled, ParseError> {
     let input = input.trim();
-    let expr = parse_expr(input).map_err(|e| e.to_string())?;
+    let expr = parse_expr(input)?;
     let roll = roll_detailed(&expr, rng);
     let (thrown, capped, hidden_sides) = thrown_dice(&roll);
     let stats = roll_stats(&expr);
@@ -170,7 +105,7 @@ fn breakdown(roll: &DetailedRoll, flat_bonus: i64) -> String {
         .collect();
     let mut out = attempts.join(" vs ");
     if flat_bonus != 0 {
-        out.push_str(&format!(" ({flat_bonus:+})"));
+        let _ = write!(out, " ({flat_bonus:+})");
     }
     out
 }

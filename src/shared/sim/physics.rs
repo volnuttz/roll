@@ -51,6 +51,16 @@ pub fn throw(dice: &[&DieModel], scale: f32, half_extent: Vec2, rng: &mut impl R
 }
 
 /// Returns the throw and whether every die rests flat.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one rapier world, built and stepped in order"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "small positive counts (dice, rows, frames) converted to and from f32"
+)]
 fn simulate(dice: &[&DieModel], scale: f32, half: Vec2, rng: &mut impl Rng) -> (Throw, bool) {
     let mut bodies = RigidBodySet::new();
     let mut colliders = ColliderSet::new();

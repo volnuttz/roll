@@ -13,7 +13,8 @@ use super::app::{App, Focus, Shown};
 use super::ascii3d;
 use super::layout::{Areas, BUTTONS, Button, hit};
 use super::theme::{Colors, rgb};
-use crate::dice3d::{Rolled, pool};
+use crate::shared::pool;
+use crate::shared::session::Rolled;
 
 pub fn draw(f: &mut Frame, app: &App, areas: &Areas) {
     let colors = app.settings.colors();
@@ -669,8 +670,8 @@ mod tests {
 
     /// A d6 and a d20 placed by hand on the tray, showing `values`.
     fn tray_app(nudge: f32) -> App {
-        use crate::dice3d::geometry::DieModel;
-        use crate::dice3d::physics::Placement;
+        use crate::shared::sim::geometry::DieModel;
+        use crate::shared::sim::physics::Placement;
         use crate::tui::app::TableDie;
         use rapier3d::glamx::{Quat, Vec3};
 
@@ -698,12 +699,12 @@ mod tests {
                 let position = position + Vec3::splat(nudge);
                 let rotation = (rotation * Quat::from_rotation_x(nudge)).normalize();
                 let (top, _) = model.top_owner(rotation.inverse() * Vec3::Z);
-                let die = TableDie {
+                let table_die = TableDie {
                     sides,
                     values: model.steered_values(top, value),
                     counts: true,
                 };
-                (die, Placement { position, rotation })
+                (table_die, Placement { position, rotation })
             })
             .collect();
         app.table_scale = 0.8;

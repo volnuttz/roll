@@ -8,16 +8,18 @@ description: Implement and validate changes to the rollcli Rust command-line dic
 Use this skill for parser, rolling, probability, CLI, TUI, or 3D
 window work.
 
-1. Identify the affected layer: `crates/roll-core/src/lib.rs` (the
-   `roll-core` library) for core behavior, `src/main.rs`
+1. Identify the affected layer: `crates/roll-core/src/` (the `roll-core`
+   library: `parse.rs`, `roll.rs`, `probability.rs`, ...) for core behavior, `src/main.rs` and `src/cli/`
    for command-line behavior, `src/tui/` for terminal UI state,
-   events, and rendering, or `src/dice3d/` for the `--gui` window (app/UI in
-   `app.rs`, die models in `geometry.rs`, physics in `physics.rs`, GPU drawing
-   in `render.rs` and `shader.wgsl`).
+   events, and rendering, `src/gui/` for the `--gui` window (app/UI in
+   `app/`, GPU drawing in `render.rs` and `shader.wgsl`), or `src/shared/` for
+   what both front ends use: `sim/` (die models in `geometry.rs`, physics in
+   `physics.rs`), `session.rs` (rolling and the thrown dice), `pool.rs` (the
+   prompt's dice pool) and `palette.rs` (colours).
 2. Preserve deterministic tests where possible. Random behavior should be
    tested through injected or seeded RNG paths when available.
-3. Add or update unit tests in `crates/roll-core/src/lib.rs` for parser and
-   probability changes. Keep `roll-core` `no_std` (use `core`/`alloc`) and
+3. Add or update unit tests in the `roll-core` module you change
+   (`parse.rs`, `probability.rs`, ...) for parser and probability changes. Keep `roll-core` `no_std` (use `core`/`alloc`) and
    check it with `cargo test -p roll-core --no-default-features`.
 4. Validate with:
 
@@ -37,7 +39,7 @@ window work.
    `Xvfb :99 & DISPLAY=:99 cargo run -- --gui d20` then
    `DISPLAY=:99 import -window root shot.png` (ImageMagick). `xdotool` can click
    buttons. Software rendering is slow to start; wait a few seconds.
-   For automated coverage, the tests in `src/dice3d/app/tests.rs` build the app
+   For automated coverage, the tests in `src/gui/app/tests.rs` build the app
    with `DiceApp::with_atlas` (no GPU) and drive `DiceApp::ui` through a
    headless `egui::Context`. Extend those tests for new UI behaviour.
 

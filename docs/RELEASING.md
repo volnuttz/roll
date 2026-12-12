@@ -43,7 +43,15 @@ workflow can use a repository environment and trusted publishing.
    cargo test --locked -p roll-core --all-features
    cargo +stable package --workspace --locked
    cargo publish --dry-run --locked -p roll-core
+   cargo +stable semver-checks -p roll-core
    ```
+
+   `cargo semver-checks` (`cargo install cargo-semver-checks --locked`)
+   compares `roll-core`'s public API with its latest version on crates.io and
+   fails if the new `version` is too small for the changes, for example a
+   0.1.x patch that marks an enum `#[non_exhaustive]`. It does not check every
+   kind of change (a changed return type, for one), so also read the
+   changelog's **Breaking** entries. Skip it when `roll-core` did not change.
 
    `cargo package --workspace` packages `rollcli` against the local
    `roll-core`; it needs Cargo 1.90 or later, hence `+stable`. A dry run of

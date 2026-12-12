@@ -5,6 +5,26 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Changed
+
+- **Breaking (`roll-core` 0.2.0):** `Keep`, `Modifier` and `ProbabilityQuery`
+  are `#[non_exhaustive]`, so a `match` on them outside the crate needs a `_`
+  arm; `RollStats`, `DieRoll`, `RollAttempt` and `DetailedRoll` are
+  `#[non_exhaustive]` too and can no longer be built with a struct literal
+  outside the crate. New variants and fields are then not breaking changes.
+- **Breaking (`roll-core` 0.2.0):** `roll_verbose()` returns a `VerboseRoll`
+  with `total` and `breakdown` fields instead of a `(i64, String)` tuple.
+- `Keep`, `Modifier` and `ProbabilityQuery` implement `Display` (`kh3`,
+  `adv`, `>= 15`), and every public item of `roll-core` is documented.
+
+### Deprecated
+
+- `roll_once()` and `format_rolls()`: use `roll_detailed()`, `roll_value()` or
+  `roll_verbose()`.
+- `exact_probability()` and `estimate_probability()`: use
+  `exact_query_probability()` and `estimate_query_probability()` with
+  `ProbabilityQuery::AtLeast`. The `DiceExpr` methods of those names stay.
+
 ### Fixed
 
 - The Linux release binary is built on Debian 11, so it runs on systems with

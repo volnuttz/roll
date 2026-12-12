@@ -1,5 +1,5 @@
 use super::*;
-use crate::dice3d::DICE;
+use crate::shared::palette::DICE;
 use eframe::egui::{Id, Key, Pos2};
 use std::time::Duration;
 
@@ -30,6 +30,7 @@ fn key(key: Key) -> egui::Event {
 /// Jump an in-flight throw to its last recorded frame.
 fn skip_animation(app: &mut DiceApp) {
     if let Some(anim) = &mut app.animation {
+        #[expect(clippy::cast_precision_loss, reason = "a few hundred frames")]
         let long = Duration::from_secs_f32(anim.throw.frames.len() as f32 / physics::FPS + 1.0);
         anim.started = Instant::now().checked_sub(long).unwrap_or(anim.started);
     }

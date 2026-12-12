@@ -13,10 +13,20 @@ The repository is a Cargo workspace with two published packages:
 
 | Path | Responsibility |
 | --- | --- |
-| `crates/roll-core/src/lib.rs` | Dice-expression parsing with error spans, random rolling, analytical statistics, exact and simulated probability, distribution rendering, and unit tests. |
+| `crates/roll-core/src/lib.rs` | Crate documentation and the public API, re-exported from the modules below (they are private, so every item stays at `roll_core::...`). |
+| `crates/roll-core/src/error.rs` | `ParseError` and `ParseErrorKind`. |
+| `crates/roll-core/src/expr.rs` | `DiceExpr`, `DiceGroup`, `Keep`, `Modifier`, `Display`, and the `DiceExpr` methods. |
+| `crates/roll-core/src/parse.rs` | `parse_expr()` and `FromStr`, with byte spans for errors and the total range check. |
+| `crates/roll-core/src/roll.rs` | Rolling: `roll_value`, `roll_verbose`, `roll_detailed`, `roll()`, their result types, and the deprecated `roll_once` and `format_rolls`. |
+| `crates/roll-core/src/stats.rs` | `RollStats` and `roll_stats()`. |
+| `crates/roll-core/src/distribution.rs` | Simulated distributions and the text histogram. |
+| `crates/roll-core/src/probability.rs` | `ProbabilityQuery`, exact (convolution) and simulated probabilities. |
 | `crates/roll-core/examples/basic.rs` | Using `roll-core` on its own. |
 | `src/lib.rs` | Re-exports `roll-core`. |
-| `src/main.rs` | The `roll` executable: Clap argument parsing, command routing, REPL, and parse errors underlined from their span. |
+| `src/main.rs` | The `roll` executable: reads the flags and starts the command line, REPL, TUI or 3D window. |
+| `src/cli/mod.rs` | Clap flags (`Cli`), the probability query they ask for, and `SIMS`. |
+| `src/cli/oneshot.rs` | One expression from the command line: roll, probability or distribution, and parse errors underlined from their span. |
+| `src/cli/repl.rs` | `--repl`: one expression per line. |
 | `src/tui/mod.rs` | Terminal setup/teardown (raw mode, mouse capture) and the TUI event loop. |
 | `src/tui/app.rs` | TUI state: prompt and dice pool, roll queue, throw animation, tumbling total, result, history, and theme choices. |
 | `src/tui/event.rs` | Keyboard and mouse handling and state transitions. |
@@ -24,20 +34,24 @@ The repository is a Cargo workspace with two published packages:
 | `src/tui/ascii3d.rs` | Software renderer that draws the dice tray as shaded, coloured ASCII. |
 | `src/tui/ui.rs` | Ratatui rendering of the prompt and controls, tray, centred result, button row, and history overlay. |
 | `src/tui/theme.rs` | TUI colours, matching the 3D window's dark and light modes. |
-| `src/dice3d/mod.rs` | `--gui` entry point: window options, rolling with `roll_detailed()`, terminal output, and choosing which dice are thrown. |
-| `src/dice3d/app/mod.rs` | egui application state and transitions: prompt and dice pool, roll queue, animation playback, history, and the dice buttons. |
-| `src/dice3d/app/event.rs` | Keyboard shortcuts for the window. |
-| `src/dice3d/app/ui.rs` | Drawing the window: prompt, tray, centred result, dice button row, and the history and theme panels. |
-| `src/dice3d/app/theme.rs` | Window colours and saved theme settings. |
-| `src/dice3d/app/tests.rs` | Headless tests that drive the window through egui frames. |
-| `src/dice3d/pool.rs` | Building a roll one die at a time in the prompt text (add or remove dice, advantage, bonus), and the tumbling total shown while dice roll; shared by the window and the TUI. |
-| `src/dice3d/geometry.rs` | Polyhedral die models (d4–d20), faces, label placement, and label steering so a chosen face shows a chosen value. |
-| `src/dice3d/physics.rs` | rapier3d throw simulation, recorded ahead of time, and detection of the face that lands on top. |
-| `src/dice3d/render.rs` | wgpu pipelines inside egui's render pass, glyph atlas for die numbers, and per-frame scene building. |
-| `src/dice3d/shader.wgsl` | Shaders for the felt, contact shadows, dice bodies, and numbers. |
+| `src/shared/mod.rs` | Code shared by the window and the TUI, free of egui, wgpu and terminal dependencies. |
+| `src/shared/session.rs` | Rolling for both front ends: parsing, `roll_detailed()`, terminal summary, and choosing which dice are thrown. |
+| `src/shared/pool.rs` | Building a roll one die at a time in the prompt text (add or remove dice, advantage, bonus), and the tumbling total shown while dice roll; shared by the window and the TUI. |
+| `src/shared/palette.rs` | Tray and dice colours offered by both theme panels, and the ink colour that reads on each. |
+| `src/shared/sim/geometry.rs` | Polyhedral die models (d4–d20), faces, label placement, and label steering so a chosen face shows a chosen value. |
+| `src/shared/sim/physics.rs` | rapier3d throw simulation, recorded ahead of time, and detection of the face that lands on top. |
+| `src/gui/mod.rs` | `--gui` entry point: window options. |
+| `src/gui/app/mod.rs` | egui application state and transitions: prompt and dice pool, roll queue, animation playback, history, and the dice buttons. |
+| `src/gui/app/event.rs` | Keyboard shortcuts for the window. |
+| `src/gui/app/ui.rs` | Drawing the window: prompt, tray, centred result, dice button row, and the history and theme panels. |
+| `src/gui/app/theme.rs` | Window colours and saved theme settings. |
+| `src/gui/app/tests.rs` | Headless tests that drive the window through egui frames. |
+| `src/gui/render.rs` | wgpu pipelines inside egui's render pass, glyph atlas for die numbers, and per-frame scene building. |
+| `src/gui/shader.wgsl` | Shaders for the felt, contact shadows, dice bodies, and numbers. |
 
 The TUI and the 3D window are modules of the `roll` executable, not of the
-library.
+library. Neither imports the other: what they share lives in `shared/` and
+depends on neither egui, wgpu nor the terminal.
 
 ## roll-core boundaries
 
@@ -49,7 +63,15 @@ crate for `thumbv7em-none-eabi` and `wasm32-unknown-unknown`, and tests it with
 no features and with all of them.
 
 `ParseError` carries a `#[non_exhaustive]` `ParseErrorKind` and a byte span of
-the input, so new error kinds are not breaking changes. Parsing lowercases
+the input, so new error kinds are not breaking changes. `Keep`, `Modifier`,
+`ProbabilityQuery` and the result structs (`RollStats`, `DieRoll`,
+`RollAttempt`, `DetailedRoll`, `VerboseRoll`) are `#[non_exhaustive]` too, so
+new variants and fields can ship in minor versions; `Keep`, `Modifier` and
+`ProbabilityQuery` implement `Display`, so callers can print them without a
+`match`. Every public item is documented (`#![warn(missing_docs)]`). Results
+are named structs, not tuples; `roll_once`, `format_rolls`,
+`exact_probability` and `estimate_probability` are deprecated and wait for
+removal in a breaking release. Parsing lowercases
 with `to_ascii_lowercase()`, which keeps byte offsets, so spans index the
 caller's string. `DiceExpr` has methods (`roll`, `roll_total`, `stats`,
 `exact_probability`, `estimate_probability`, `distribution`) that wrap the free
@@ -63,20 +85,21 @@ CLI arguments
   -> normal roll | probability | distribution | REPL | TUI | 3D window
 ```
 
-Normal rolls use `roll_verbose()` for output or `roll_value()` where only a
+Normal rolls use `roll_verbose()` (a `VerboseRoll`) for output or `roll_value()` where only a
 total is needed. `roll_stats()` supplies analytical minimum, maximum, and mean
 (used by the 3D window, and available to library users).
-Probability requests use `exact_probability()` when supported, otherwise
-`estimate_probability()`; full histograms use `compute_distribution()` and
+Probability requests use `exact_query_probability()` when supported, otherwise
+`estimate_query_probability()`, and print the `ProbabilityQuery` with its
+`Display`; full histograms use `compute_distribution()` and
 `render_distribution()`.
 
 Both front ends build rolls the same way: dice buttons and shortcuts edit the
-prompt text through `dice3d/pool.rs`, which parses it with `parse_expr()` and
+prompt text through `shared/pool.rs`, which parses it with `parse_expr()` and
 writes it back, so a typed expression and a clicked pool are the same thing.
 Space, Enter or a click on the tray throws the prompt.
 
 The 3D window keeps Rust as the source of truth. A roll request from the
-prompt, the last roll or the history goes through `roll_input()`, which parses
+prompt, the last roll or the history goes through `shared::session::roll_input()`, which parses
 the input, calls `roll_detailed()`, and prints the result. `physics::throw()` then
 simulates the tumble in a rapier3d world sized to the tray and records every
 frame. The face each die lands on is read from the final frame, and
@@ -116,7 +139,7 @@ face's number. Rolls are printed to the terminal after the TUI closes.
 ## Change boundaries
 
 Parser changes affect the public expression language and should include tests
-in `crates/roll-core/src/lib.rs` and examples in `docs/DICE-SYNTAX.md`. TUI
+in `crates/roll-core/src/parse.rs` and examples in `docs/DICE-SYNTAX.md`. TUI
 and 3D window changes should keep state transitions in `app`/`event` separate
 from rendering in `ui`.
 
@@ -135,5 +158,5 @@ Benchmarks (criterion) cover the hot paths: `crates/roll-core/benches/core.rs`
 for parsing, rolling, exact probability and simulations
 (`cargo bench -p roll-core`), and `benches/physics.rs` for `physics::throw`
 (`cargo bench --bench physics`). The physics lives in the executable, not the
-library, so that benchmark compiles `src/dice3d/geometry.rs` and
+library, so that benchmark compiles `src/shared/sim/geometry.rs` and
 `physics.rs` in directly; keep their `use` paths relative (`super::`).
