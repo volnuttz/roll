@@ -294,11 +294,11 @@ and WebAssembly:
 
 ```toml
 [dependencies]
-roll-core = "0.1"
+roll-core = "0.2"
 # no_std / wasm32-unknown-unknown, with your own RNG:
-# roll-core = { version = "0.1", default-features = false }
+# roll-core = { version = "0.2", default-features = false }
 # Serialize / Deserialize for expressions and rolls:
-# roll-core = { version = "0.1", features = ["serde"] }
+# roll-core = { version = "0.2", features = ["serde"] }
 ```
 
 ```rust
