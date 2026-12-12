@@ -73,14 +73,45 @@ Use `--json` with rolls, statistics, probability queries, or distributions to
 emit one machine-readable JSON document:
 
 ```sh
-roll 2d6+3 -n 2 --stats --json
-roll d20 --prob-eq 20 --json
-roll 2d6 --dist --json
+roll 4d6kh3 --json
+roll d20 --prob-ge 15 --json
+roll 1d4 --dist --json
 ```
 
-Probability values in JSON are fractions between `0.0` and `1.0`; `percent`
-contains the corresponding percentage. Simulated results also include the
-simulation count.
+Every document has `mode` (`roll`, `probability` or `distribution`) and the
+normalised `expression`. With `--stats` it also has
+`"stats": {"min", "max", "mean"}`.
+
+A roll lists every die, including the ones a keep rule drops. Advantage and
+disadvantage have two `attempts`, and `chosen` is the index of the attempt that
+counts:
+
+```json
+{"mode":"roll","expression":"4d6kh3","total":15,"flat_bonus":0,"chosen":0,
+ "attempts":[{"total":15,"dice":[{"group":0,"sides":6,"value":4,"kept":true},
+   {"group":0,"sides":6,"value":4,"kept":false},
+   {"group":0,"sides":6,"value":6,"kept":true},
+   {"group":0,"sides":6,"value":5,"kept":true}]}]}
+```
+
+Probabilities are fractions between `0.0` and `1.0`. `simulations` appears only
+when the value was estimated rather than computed exactly:
+
+```json
+{"mode":"probability","expression":"1d20","query":{"operator":">=","value":15},
+ "probability":0.3,"exact":true}
+```
+
+`query` is `{"operator": ">=" | "<=" | "==", "value"}` or
+`{"operator": "in", "min", "max"}`. A distribution has one row per total, in
+order:
+
+```json
+{"mode":"distribution","expression":"1d4","simulations":1000000,
+ "distribution":[{"total":1,"count":250112,"probability":0.250112}, ...]}
+```
+
+An invalid expression prints `{"error": "..."}` and exits with status 1.
 
 ### Distribution histogram
 
