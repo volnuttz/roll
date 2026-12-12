@@ -6,7 +6,7 @@ named presets, with a terminal UI and a desktop window of animated 3D dice.
 
 Install the `rollcli` package; the command is `roll`.
 
-![roll --3d: a red felt tray with a d4, d6, d8, d10, d12 and d20 totalling 36 and a row of dice buttons](docs/images/3d-window.png)
+![roll --3d: a red felt tray with a d4, d6, d8, d10, d12 and d20 totalling 29 and a row of dice buttons](docs/images/3d-window.png)
 
 ## Usage
 
@@ -218,7 +218,7 @@ build a roll in the prompt, then press Space or click the tray to throw it.
 | `T` or the colour dots | Open the theme panel |
 | `Esc` | Close a panel, or clear the roll |
 
-![Advantage: two d20s, the losing 4 dimmed and the kept 18 counted](docs/images/3d-advantage.png)
+![Advantage: two d20s, the losing 1 dimmed and the kept 7 counted](docs/images/3d-advantage.png)
 
 `roll` decides every result with the same random number generator as normal
 rolls and prints each one in the terminal, with dice dropped by `kh`/`kl` in
@@ -232,7 +232,7 @@ colour picker. The numbers on the dice turn
 black or white automatically for contrast, and the choice is remembered for the
 next session.
 
-![Light mode with a navy tray, ruby dice and the theme panel open; the 3 dropped by 4d6kh3 is struck through](docs/images/3d-light-theme.png)
+![Light mode with a navy tray, ruby dice and the theme panel open; the 2 dropped by 4d6kh3 is struck through](docs/images/3d-light-theme.png)
 
 d4, d6, d8, d10, d12 and d20 are thrown in 3D, up to 30 dice per roll. Other
 sizes, such as d3 or d100, are rolled and counted but only listed as numbers.
