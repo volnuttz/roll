@@ -86,6 +86,11 @@ workflow can use a repository environment and trusted publishing.
    | macOS Apple Silicon | `roll-v<VERSION>-aarch64-apple-darwin.tar.gz` |
    | Windows x86_64 | `roll-v<VERSION>-x86_64-pc-windows-msvc.zip` |
 
+   The Linux binary is built in a Debian 11 container (pinned by digest in
+   `release.yml`) so that it needs glibc 2.31 at most; building on
+   `ubuntu-latest` would require that runner's much newer glibc. The job
+   fails if the binary needs anything newer than 2.31.
+
 8. Confirm the generated GitHub Release has those three archives and
    `SHA256SUMS.txt`. Download the assets, verify archive contents and checksums,
    and run the appropriate binary before announcing the release. Every archive

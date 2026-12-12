@@ -25,6 +25,14 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `exact_query_probability()` and `estimate_query_probability()` with
   `ProbabilityQuery::AtLeast`. The `DiceExpr` methods of those names stay.
 
+### Fixed
+
+- The Linux release binary is built on Debian 11, so it runs on systems with
+  glibc 2.31 or newer (Ubuntu 20.04, Debian 11 and later). The 0.5.0 and
+  0.6.0 binaries were built on Ubuntu 26.04 and needed glibc 2.43, so they
+  failed to start on Ubuntu 24.04 LTS and older; their release assets are
+  rebuilt with this fix.
+
 ## 0.6.0
 
 This release renames `--3d` to `--gui` and removes several options; see
