@@ -23,6 +23,17 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::fmt::Write as _;
 
+// The front ends shared by the `roll` and `roll-dice` executables. They are
+// not part of the stable library API.
+#[doc(hidden)]
+#[allow(clippy::pedantic)]
+pub mod dice3d;
+#[doc(hidden)]
+pub mod presets;
+#[doc(hidden)]
+#[allow(clippy::pedantic)]
+pub mod tui;
+
 // ── Error type ────────────────────────────────────────────────────────────────
 
 /// Error type for dice expression parsing failures.

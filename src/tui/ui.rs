@@ -282,10 +282,10 @@ fn buttons(buf: &mut Buffer, app: &App, areas: &Areas, colors: &Colors) {
     }
 }
 
-fn is_active(button: &Button, input: &str, modifier: roll::Modifier) -> bool {
+fn is_active(button: &Button, input: &str, modifier: crate::Modifier) -> bool {
     match button.key {
-        'a' => modifier == roll::Modifier::Advantage,
-        'd' => modifier == roll::Modifier::Disadvantage,
+        'a' => modifier == crate::Modifier::Advantage,
+        'd' => modifier == crate::Modifier::Disadvantage,
         _ => pool::has_die(input, button.sides),
     }
 }

@@ -4,7 +4,7 @@
 //! current text and returns the new one, so typing and clicking stay in step.
 //! Text that does not parse as dice (such as a preset name) is replaced.
 
-use roll::{DiceExpr, DiceGroup, Keep, Modifier, parse_expr};
+use crate::{DiceExpr, DiceGroup, Keep, Modifier, parse_expr};
 
 /// Most dice of one size a pool will hold.
 const MAX_COUNT: u32 = 99;
