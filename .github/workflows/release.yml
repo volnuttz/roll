@@ -68,8 +68,6 @@ jobs:
           dir="target/${{ matrix.target }}/release"
           "$dir/roll" --help
           "$dir/roll" 2d6+3
-          # roll-dice only opens a window; check that it was built.
-          test -x "$dir/roll-dice"
       - name: Smoke-test release binary (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -77,44 +75,19 @@ jobs:
           $dir = "target/${{ matrix.target }}/release"
           & "$dir/roll.exe" --help
           & "$dir/roll.exe" 2d6+3
-          if (-not (Test-Path "$dir/roll-dice.exe")) { throw "roll-dice.exe was not built" }
-      - name: Create Linux archive
-        if: runner.os == 'Linux'
+      - name: Create Unix archive
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           mkdir dist
-          cp packaging/roll-dice.desktop packaging/roll-dice.png target/${{ matrix.target }}/release/
-          tar -C target/${{ matrix.target }}/release -czf "dist/roll-${{ needs.verify.outputs.tag }}-${{ matrix.target }}.tar.gz" \
-            roll roll-dice roll-dice.desktop roll-dice.png
-      - name: Create macOS archive and app
-        if: runner.os == 'macOS'
-        shell: bash
-        env:
-          TAG: ${{ needs.verify.outputs.tag }}
-        run: |
-          mkdir dist
-          release="target/${{ matrix.target }}/release"
-          tar -C "$release" -czf "dist/roll-$TAG-${{ matrix.target }}.tar.gz" roll roll-dice
-
-          # Roll Dice.app: the 3D window as a Finder application, in a disk image.
-          app="dmg/Roll Dice.app"
-          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-          cp "$release/roll-dice" "$app/Contents/MacOS/"
-          cp packaging/roll-dice.icns "$app/Contents/Resources/"
-          sed "s/@VERSION@/${TAG#v}/g" packaging/Info.plist > "$app/Contents/Info.plist"
-          plutil -lint "$app/Contents/Info.plist"
-          # Ad-hoc signature only: the app is not notarized (see docs/RELEASING.md).
-          codesign --force --sign - "$app"
-          ln -s /Applications dmg/Applications
-          hdiutil create -volname "Roll Dice" -srcfolder dmg -format UDZO \
-            "dist/roll-$TAG-${{ matrix.target }}.dmg"
+          tar -C target/${{ matrix.target }}/release -czf "dist/roll-${{ needs.verify.outputs.tag }}-${{ matrix.target }}.tar.gz" roll
       - name: Create Windows archive
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist
           $dir = "target/${{ matrix.target }}/release"
-          Compress-Archive -Path "$dir/roll.exe", "$dir/roll-dice.exe" -DestinationPath dist/roll-${{ needs.verify.outputs.tag }}-${{ matrix.target }}.zip
+          Compress-Archive -Path "$dir/roll.exe" -DestinationPath dist/roll-${{ needs.verify.outputs.tag }}-${{ matrix.target }}.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: roll-${{ matrix.target }}

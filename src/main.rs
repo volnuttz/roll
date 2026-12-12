@@ -1,7 +1,12 @@
+#[allow(clippy::pedantic)]
+mod dice3d;
+#[allow(clippy::pedantic)]
+mod tui;
+
 use clap::Parser;
 use roll::{
-    ParseError, ProbabilityQuery, compute_distribution, dice3d, estimate_query_probability,
-    exact_query_probability, parse_expr, render_distribution, roll_verbose, tui,
+    ParseError, ProbabilityQuery, compute_distribution, estimate_query_probability,
+    exact_query_probability, parse_expr, render_distribution, roll_verbose,
 };
 use std::io::Write as _;
 

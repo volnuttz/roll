@@ -6,11 +6,11 @@
 
 use super::ascii3d::{self, DieView};
 use super::theme::Settings;
-use crate::Modifier;
 use crate::dice3d::geometry::{DRAWABLE_SIDES, DieModel};
 use crate::dice3d::physics::{self, Placement, Throw};
 use crate::dice3d::{DICE, Rolled, TRAYS, pool, roll_quiet, summary};
 use rand::rngs::StdRng;
+use roll::Modifier;
 use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
 
