@@ -13,8 +13,8 @@ use super::app::{App, Focus, Shown};
 use super::ascii3d;
 use super::layout::{Areas, BUTTONS, Button, hit};
 use super::theme::{Colors, rgb};
-use crate::pool;
-use crate::roll_session::Rolled;
+use crate::shared::pool;
+use crate::shared::session::Rolled;
 
 pub fn draw(f: &mut Frame, app: &App, areas: &Areas) {
     let colors = app.settings.colors();
@@ -670,8 +670,8 @@ mod tests {
 
     /// A d6 and a d20 placed by hand on the tray, showing `values`.
     fn tray_app(nudge: f32) -> App {
-        use crate::sim::geometry::DieModel;
-        use crate::sim::physics::Placement;
+        use crate::shared::sim::geometry::DieModel;
+        use crate::shared::sim::physics::Placement;
         use crate::tui::app::TableDie;
         use rapier3d::glamx::{Quat, Vec3};
 

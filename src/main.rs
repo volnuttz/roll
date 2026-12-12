@@ -1,13 +1,7 @@
 #[allow(clippy::pedantic)]
 mod gui;
 #[allow(clippy::pedantic)]
-mod palette;
-#[allow(clippy::pedantic)]
-mod pool;
-#[allow(clippy::pedantic)]
-mod roll_session;
-#[allow(clippy::pedantic)]
-mod sim;
+mod shared;
 #[allow(clippy::pedantic)]
 mod tui;
 

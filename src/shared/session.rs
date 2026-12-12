@@ -4,7 +4,7 @@
 //! `roll_detailed()`. The result also says which dice are thrown in the tray;
 //! the physics only decides how they tumble.
 
-use crate::sim::geometry;
+use crate::shared::sim::geometry;
 use roll::{DetailedRoll, parse_expr, roll_detailed, roll_stats};
 
 /// More dice than this make the tray unreadable.

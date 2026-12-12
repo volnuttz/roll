@@ -6,9 +6,9 @@
 //! keep working on machines without a display.
 //!
 //! Rust stays the source of truth: every expression is parsed and rolled with
-//! `roll_detailed()` (see `roll_session`) and printed to the terminal. The physics only decides how
-//! the dice tumble; the labels are then arranged so the faces that land on top
-//! show the rolled values.
+//! `roll_detailed()` (see `shared::session`) and printed to the terminal. The
+//! physics only decides how the dice tumble; the labels are then arranged so
+//! the faces that land on top show the rolled values.
 
 mod app;
 mod render;

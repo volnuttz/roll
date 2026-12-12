@@ -4,8 +4,8 @@
 //! transforming their vertices on the CPU is cheap) and hands it to egui as a
 //! paint callback. The GPU resources live in egui-wgpu's callback resources.
 
-use crate::sim::geometry::{DieModel, all_label_texts, label_text};
-use crate::sim::physics::Placement;
+use crate::shared::sim::geometry::{DieModel, all_label_texts, label_text};
+use crate::shared::sim::physics::Placement;
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 use bytemuck::{Pod, Zeroable};
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, RenderState, ScreenDescriptor};

@@ -6,11 +6,11 @@
 
 use super::ascii3d::{self, DieView};
 use super::theme::Settings;
-use crate::palette::{DICE, TRAYS};
-use crate::pool;
-use crate::roll_session::{Rolled, roll_quiet, summary};
-use crate::sim::geometry::{DRAWABLE_SIDES, DieModel};
-use crate::sim::physics::{self, Placement, Throw};
+use crate::shared::palette::{DICE, TRAYS};
+use crate::shared::pool;
+use crate::shared::session::{Rolled, roll_quiet, summary};
+use crate::shared::sim::geometry::{DRAWABLE_SIDES, DieModel};
+use crate::shared::sim::physics::{self, Placement, Throw};
 use rand::rngs::StdRng;
 use roll::Modifier;
 use std::collections::{HashMap, VecDeque};

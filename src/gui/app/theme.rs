@@ -1,6 +1,6 @@
 //! Window colours and theme settings, matching the TUI's dark and light modes.
 
-use crate::palette::{DICE, TRAYS};
+use crate::shared::palette::{DICE, TRAYS};
 use eframe::egui::{self, Color32, CornerRadius, Stroke};
 use serde::{Deserialize, Serialize};
 

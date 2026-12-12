@@ -12,10 +12,10 @@ window work.
    `roll-core` library) for core behavior, `src/main.rs`
    for command-line behavior, `src/tui/` for terminal UI state,
    events, and rendering, `src/gui/` for the `--gui` window (app/UI in
-   `app/`, GPU drawing in `render.rs` and `shader.wgsl`), or the code both
-   front ends share: `src/sim/` (die models in `geometry.rs`, physics in
-   `physics.rs`), `src/roll_session.rs` (rolling and the thrown dice),
-   `src/pool.rs` (the prompt's dice pool) and `src/palette.rs` (colours).
+   `app/`, GPU drawing in `render.rs` and `shader.wgsl`), or `src/shared/` for
+   what both front ends use: `sim/` (die models in `geometry.rs`, physics in
+   `physics.rs`), `session.rs` (rolling and the thrown dice), `pool.rs` (the
+   prompt's dice pool) and `palette.rs` (colours).
 2. Preserve deterministic tests where possible. Random behavior should be
    tested through injected or seeded RNG paths when available.
 3. Add or update unit tests in `crates/roll-core/src/lib.rs` for parser and

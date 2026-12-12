@@ -14,11 +14,11 @@ mod theme;
 mod ui;
 
 use super::render::{self, GlyphAtlas, Palette};
-use crate::palette::ink_for;
-use crate::pool;
-use crate::roll_session::{Rolled, roll_input};
-use crate::sim::geometry::{DRAWABLE_SIDES, DieModel};
-use crate::sim::physics::{self, Placement, Throw};
+use crate::shared::palette::ink_for;
+use crate::shared::pool;
+use crate::shared::session::{Rolled, roll_input};
+use crate::shared::sim::geometry::{DRAWABLE_SIDES, DieModel};
+use crate::shared::sim::physics::{self, Placement, Throw};
 use eframe::egui::{self, Rect, Vec2, vec2};
 use roll::Modifier;
 use std::collections::{HashMap, VecDeque};
