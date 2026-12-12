@@ -6,7 +6,7 @@
 //! buffer, and shaded with a character ramp plus a foreground and background
 //! colour. The number on the face that points up is printed on top.
 
-use crate::shared::sim::geometry::{DieModel, label_text};
+use crate::shared::sim::geometry::{DieModel, Faces, face_text};
 use crate::shared::sim::physics::Placement;
 use rapier3d::glamx::{Vec2, Vec3};
 
@@ -27,6 +27,10 @@ pub struct DieView<'a> {
     pub scale: f32,
     /// 1.0 for full colour, lower to dim a die that does not count.
     pub tint: f32,
+    /// How the numbers are printed (the tens die of a d100 differs).
+    pub faces: Faces,
+    /// A halo of this colour around the die, at this strength (0 to 1).
+    pub glow: Option<([u8; 3], f32)>,
 }
 
 /// Colours of the tray.
@@ -202,6 +206,23 @@ pub fn render(dice: &[DieView<'_>], width: usize, height: usize, palette: &Palet
         }
     }
 
+    // Halo: felt cells next to a glowing die take on its colour.
+    let glowing = |x: usize, y: usize| hits[y * width + x].and_then(|hit| dice[hit.die].glow);
+    for y in 0..height {
+        for x in 0..width {
+            if hits[y * width + x].is_some() {
+                continue;
+            }
+            let near = (y.saturating_sub(1)..(y + 2).min(height))
+                .flat_map(|ny| (x.saturating_sub(2)..(x + 3).min(width)).map(move |nx| (nx, ny)))
+                .find_map(|(nx, ny)| glowing(nx, ny));
+            if let Some((colour, strength)) = near {
+                let cell = &mut cells[y * width + x];
+                cell.bg = mix(cell.bg, colour, 0.65 * strength);
+            }
+        }
+    }
+
     // Numbers on the face that points up, lowest die first.
     let mut order: Vec<usize> = (0..dice.len()).collect();
     order.sort_by(|&a, &b| {
@@ -229,7 +250,7 @@ pub fn render(dice: &[DieView<'_>], width: usize, height: usize, palette: &Palet
             continue;
         }
         let at = project(owned.iter().copied().sum::<Vec3>() / owned.len() as f32);
-        let text = label_text(d.model.sides, value);
+        let text = face_text(d.model.sides, value, d.faces);
         let len = text.chars().count();
         let row = at.y.floor();
         let start = (at.x - len as f32 / 2.0).round();
@@ -353,6 +374,8 @@ mod tests {
             },
             scale: 1.4,
             tint: 1.0,
+            faces: Faces::Plain,
+            glow: None,
         };
         let canvas = render(&[die], 48, 16, &PALETTE);
         let drawn = text(&canvas);
@@ -380,6 +403,8 @@ mod tests {
                     placement: place,
                     scale: 1.5,
                     tint: 1.0,
+                    faces: Faces::Plain,
+                    glow: None,
                 }],
                 40,
                 14,
@@ -392,6 +417,8 @@ mod tests {
                     placement: place,
                     scale: 1.5,
                     tint: 0.5,
+                    faces: Faces::Plain,
+                    glow: None,
                 }],
                 40,
                 14,
@@ -406,6 +433,43 @@ mod tests {
             };
             assert!(sum(&bright) > 0, "d{sides} not drawn");
             assert!(sum(&dim) < sum(&bright), "d{sides} not dimmed");
+        }
+    }
+
+    #[test]
+    fn tens_dice_print_tens_and_glowing_dice_have_a_halo() {
+        let model = DieModel::new(10).unwrap();
+        let (top, _) = model.top_owner(Vec3::Z);
+        let values = model.steered_values(top, 7);
+        let place = Placement {
+            position: Vec3::ZERO,
+            rotation: Quat::IDENTITY,
+        };
+        let view = |glow| DieView {
+            model: &model,
+            values: &values,
+            placement: place,
+            scale: 1.4,
+            tint: 1.0,
+            faces: Faces::Tens,
+            glow,
+        };
+        let plain = render(&[view(None)], 48, 16, &PALETTE);
+        assert!(text(&plain).contains("70"), "{}", text(&plain));
+        let gold = [0xff, 0xd0, 0x40];
+        let lit = render(&[view(Some((gold, 1.0)))], 48, 16, &PALETTE);
+        let changed: Vec<(Cell, Cell)> = plain
+            .cells
+            .iter()
+            .zip(&lit.cells)
+            .filter(|(a, b)| a != b)
+            .map(|(a, b)| (*a, *b))
+            .collect();
+        assert!(changed.len() > 10, "no halo");
+        // Only felt around the die changes, and it turns towards the glow.
+        for (before, after) in changed {
+            assert_eq!(before.ch, ' ');
+            assert!(after.bg[1] > before.bg[1]);
         }
     }
 }

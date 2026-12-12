@@ -58,6 +58,9 @@ impl DiceApp {
                         self.request_roll(&last);
                     }
                 }
+                Key::OpenBracket => self.nudge_target(-1),
+                Key::CloseBracket => self.nudge_target(1),
+                Key::X => self.target = None,
                 Key::H => self.history_open = !self.history_open,
                 Key::T => self.theme_open = true,
                 Key::Slash => ctx.memory_mut(|m| m.request_focus(Id::new(INPUT_ID))),

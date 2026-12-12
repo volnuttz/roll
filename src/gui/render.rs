@@ -4,7 +4,7 @@
 //! transforming their vertices on the CPU is cheap) and hands it to egui as a
 //! paint callback. The GPU resources live in egui-wgpu's callback resources.
 
-use crate::shared::sim::geometry::{DieModel, all_label_texts, label_text};
+use crate::shared::sim::geometry::{DieModel, Faces, all_label_texts, face_text};
 use crate::shared::sim::physics::Placement;
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 use bytemuck::{Pod, Zeroable};
@@ -36,6 +36,21 @@ fn view_proj(aspect: f32) -> Mat4 {
     let proj = Mat4::perspective_rh(fov, aspect, 1.0, height + 20.0);
     let view = Mat4::look_at_rh(Vec3::new(0.0, 0.0, height), Vec3::ZERO, Vec3::Y);
     proj * view
+}
+
+/// Where a point of the world lands in a tray of `size` points, measured from
+/// its top left corner.
+pub fn project(size: [f32; 2], world: Vec3) -> [f32; 2] {
+    let clip = view_proj(size[0] / size[1].max(1.0)) * world.extend(1.0);
+    let w = if clip.w.abs() < f32::EPSILON {
+        1.0
+    } else {
+        clip.w
+    };
+    [
+        f32::midpoint(clip.x / w, 1.0) * size[0],
+        (1.0 - clip.y / w) / 2.0 * size[1],
+    ]
 }
 
 #[repr(C)]
@@ -222,6 +237,8 @@ pub struct DieDraw<'a> {
     pub scale: f32,
     /// 1.0 normally; lower for dice that do not count.
     pub tint: f32,
+    /// How the numbers are printed (the tens die of a d100 differs).
+    pub faces: Faces,
 }
 
 /// Colours of the tray, in sRGB 0..1.
@@ -337,7 +354,7 @@ impl TrayScene {
         for d in dice {
             for label in &d.model.labels {
                 let value = d.values.get(label.owner).copied().unwrap_or(0);
-                let [u0, v0, u1, v1] = atlas.uv(&label_text(d.model.sides, value));
+                let [u0, v0, u1, v1] = atlas.uv(&face_text(d.model.sides, value, d.faces));
                 let up = label.up * label.half_size;
                 let right = label.up.cross(label.normal) * label.half_size;
                 let c = label.center + label.normal * 0.01;

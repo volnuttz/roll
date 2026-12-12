@@ -4,7 +4,8 @@
 //! `roll_detailed()`. The result also says which dice are thrown in the tray;
 //! the physics only decides how they tumble.
 
-use crate::shared::sim::geometry;
+use crate::shared::odds::Odds;
+use crate::shared::sim::geometry::{self, Faces};
 use roll::{DetailedRoll, ParseError, parse_expr, roll_detailed, roll_stats};
 use std::fmt::Write as _;
 
@@ -18,6 +19,27 @@ pub struct Thrown {
     pub value: u32,
     /// False for dice dropped by a keep rule or in the losing attempt.
     pub counts: bool,
+    /// A d100 is thrown as two d10s: tens, then units.
+    pub faces: Faces,
+    /// This die is the roll's natural 20 or natural 1.
+    pub natural: Option<Natural>,
+}
+
+/// A d20 that counts landed on 20 or on 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Natural {
+    Twenty,
+    One,
+}
+
+impl Natural {
+    /// `natural 20` or `natural 1`.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Twenty => "natural 20",
+            Self::One => "natural 1",
+        }
+    }
 }
 
 /// One rolled expression, ready to show.
@@ -32,6 +54,10 @@ pub struct Rolled {
     pub hidden_sides: Vec<u32>,
     /// Lowest and highest possible totals, for the tumbling number.
     pub range: (i64, i64),
+    /// A natural 20 (or else a natural 1) on a d20 that counts.
+    pub natural: Option<Natural>,
+    /// How rare the total is, such as `top 8%`.
+    pub luck: Option<String>,
 }
 
 /// Parse, roll, and print the result to the terminal.
@@ -64,8 +90,10 @@ pub(crate) fn roll_quiet(input: &str, rng: &mut impl rand::Rng) -> Result<Rolled
     let input = input.trim();
     let expr = parse_expr(input)?;
     let roll = roll_detailed(&expr, rng);
-    let (thrown, capped, hidden_sides) = thrown_dice(&roll);
+    let natural = natural(&roll);
+    let (thrown, capped, hidden_sides) = thrown_dice(&roll, natural);
     let stats = roll_stats(&expr);
+    let luck = Odds::of(&expr).luck(roll.total);
     Ok(Rolled {
         input: input.to_string(),
         expression: expr.to_string(),
@@ -75,7 +103,28 @@ pub(crate) fn roll_quiet(input: &str, rng: &mut impl rand::Rng) -> Result<Rolled
         capped,
         hidden_sides,
         range: (stats.min, stats.max),
+        natural,
+        luck,
     })
+}
+
+/// A natural 20 among the d20s that count, or else a natural 1.
+fn natural(roll: &DetailedRoll) -> Option<Natural> {
+    let attempt = roll.attempts.get(roll.chosen)?;
+    let d20s = || {
+        attempt
+            .dice
+            .iter()
+            .filter(|d| d.kept && d.sides == 20)
+            .map(|d| d.value)
+    };
+    if d20s().any(|v| v == 20) {
+        Some(Natural::Twenty)
+    } else if d20s().any(|v| v == 1) {
+        Some(Natural::One)
+    } else {
+        None
+    }
 }
 
 /// How [`breakdown`] marks dropped dice and the losing attempt.
@@ -145,30 +194,44 @@ pub(crate) fn breakdown(roll: &DetailedRoll, flat_bonus: i64, style: Style) -> S
 }
 
 /// Pick the dice to throw: every drawable die across all attempts, up to
-/// [`MAX_THROWN_DICE`]. Returns the dice, whether the cap was hit, and the
-/// sizes that cannot be drawn.
-fn thrown_dice(roll: &DetailedRoll) -> (Vec<Thrown>, bool, Vec<u32>) {
+/// [`MAX_THROWN_DICE`], with each d100 as a pair of d10s. Returns the dice,
+/// whether the cap was hit, and the sizes that cannot be drawn.
+fn thrown_dice(roll: &DetailedRoll, natural: Option<Natural>) -> (Vec<Thrown>, bool, Vec<u32>) {
     let mut thrown = Vec::new();
     let mut hidden: Vec<u32> = Vec::new();
     let mut capped = false;
     let several = roll.attempts.len() > 1;
     for (index, attempt) in roll.attempts.iter().enumerate() {
         for die in &attempt.dice {
-            if !geometry::DRAWABLE_SIDES.contains(&die.sides) {
+            let counts = die.kept && (!several || index == roll.chosen);
+            let pieces: Vec<(u32, u32, Faces)> = if die.sides == 100 {
+                let (tens, units) = geometry::percentile_pair(die.value);
+                vec![(10, tens, Faces::Tens), (10, units, Faces::Plain)]
+            } else if geometry::DRAWABLE_SIDES.contains(&die.sides) {
+                vec![(die.sides, die.value, Faces::Plain)]
+            } else {
                 if !hidden.contains(&die.sides) {
                     hidden.push(die.sides);
                 }
                 continue;
-            }
-            if thrown.len() == MAX_THROWN_DICE {
+            };
+            if thrown.len() + pieces.len() > MAX_THROWN_DICE {
                 capped = true;
                 continue;
             }
-            thrown.push(Thrown {
-                sides: die.sides,
-                value: die.value,
-                counts: die.kept && (!several || index == roll.chosen),
-            });
+            let face = match die.value {
+                20 => Some(Natural::Twenty),
+                1 => Some(Natural::One),
+                _ => None,
+            };
+            let natural = natural.filter(|n| counts && die.sides == 20 && face == Some(*n));
+            thrown.extend(pieces.into_iter().map(|(sides, value, faces)| Thrown {
+                sides,
+                value,
+                counts,
+                faces,
+                natural,
+            }));
         }
     }
     (thrown, capped, hidden)
@@ -182,22 +245,113 @@ mod tests {
 
     #[test]
     fn thrown_dice_skip_undrawable_sizes() {
-        let expr = parse_expr("1d6+1d20+1d6+1d7").unwrap();
+        let expr = parse_expr("1d6+1d20+1d6+1d7+1d3").unwrap();
         let roll = roll_detailed(&expr, &mut StdRng::seed_from_u64(1));
-        let (thrown, capped, hidden) = thrown_dice(&roll);
+        let (thrown, capped, hidden) = thrown_dice(&roll, natural(&roll));
         assert_eq!(
             thrown.iter().map(|t| t.sides).collect::<Vec<_>>(),
             [6, 20, 6]
         );
         assert!(thrown.iter().all(|t| t.counts));
-        assert_eq!((capped, hidden), (false, vec![7]));
+        assert_eq!((capped, hidden), (false, vec![7, 3]));
+    }
+
+    #[test]
+    fn a_d100_is_thrown_as_tens_and_units() {
+        for seed in 0..20 {
+            let expr = parse_expr("2d100").unwrap();
+            let roll = roll_detailed(&expr, &mut StdRng::seed_from_u64(seed));
+            let (thrown, _, hidden) = thrown_dice(&roll, None);
+            assert!(hidden.is_empty());
+            assert_eq!(thrown.len(), 4);
+            for (pair, die) in thrown.chunks(2).zip(&roll.attempts[0].dice) {
+                assert_eq!((pair[0].sides, pair[0].faces), (10, Faces::Tens));
+                assert_eq!((pair[1].sides, pair[1].faces), (10, Faces::Plain));
+                let digit = |v: u32| v % 10;
+                let read = digit(pair[0].value) * 10 + digit(pair[1].value);
+                assert_eq!(if read == 0 { 100 } else { read }, die.value);
+            }
+        }
+        // A pair is never split by the cap.
+        let expr = parse_expr("29d6+1d100").unwrap();
+        let roll = roll_detailed(&expr, &mut StdRng::seed_from_u64(1));
+        let (thrown, capped, _) = thrown_dice(&roll, None);
+        assert_eq!((thrown.len(), capped), (29, true));
+    }
+
+    #[test]
+    fn naturals_come_from_d20s_that_count() {
+        let mut twenty = 0;
+        let mut one = 0;
+        for seed in 0..400 {
+            let mut rng = StdRng::seed_from_u64(seed);
+            let rolled = roll_quiet("adv d20+2d20kl1", &mut rng).unwrap();
+            let chosen = &rolled.roll.attempts[rolled.roll.chosen];
+            let kept: Vec<u32> = chosen
+                .dice
+                .iter()
+                .filter(|d| d.kept)
+                .map(|d| d.value)
+                .collect();
+            let expected = if kept.contains(&20) {
+                Some(Natural::Twenty)
+            } else if kept.contains(&1) {
+                Some(Natural::One)
+            } else {
+                None
+            };
+            assert_eq!(rolled.natural, expected, "seed {seed}");
+            let glowing: Vec<&Thrown> = rolled
+                .thrown
+                .iter()
+                .filter(|t| t.natural.is_some())
+                .collect();
+            assert_eq!(glowing.is_empty(), expected.is_none());
+            for t in glowing {
+                assert!(t.counts && t.natural == expected);
+                assert_eq!(
+                    t.value,
+                    if expected == Some(Natural::Twenty) {
+                        20
+                    } else {
+                        1
+                    }
+                );
+            }
+            twenty += usize::from(expected == Some(Natural::Twenty));
+            one += usize::from(expected == Some(Natural::One));
+        }
+        assert!(twenty > 0 && one > 0);
+        assert!(
+            roll_quiet("d6", &mut StdRng::seed_from_u64(1))
+                .unwrap()
+                .natural
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn rolls_say_how_lucky_they_were() {
+        let rolled = roll_quiet("d20", &mut StdRng::seed_from_u64(2)).unwrap();
+        let luck = rolled.luck.unwrap();
+        assert!(
+            luck.starts_with("top ") || luck.starts_with("bottom "),
+            "{luck}"
+        );
+        assert!(roll_quiet("3", &mut StdRng::seed_from_u64(2)).is_err());
+        assert!(
+            roll_quiet("d1", &mut StdRng::seed_from_u64(2))
+                .unwrap()
+                .luck
+                .is_none()
+        );
     }
 
     #[test]
     fn thrown_dice_are_capped() {
         let expr = parse_expr("40d6").unwrap();
         let roll = roll_detailed(&expr, &mut StdRng::seed_from_u64(1));
-        let (thrown, capped, _) = thrown_dice(&roll);
+        let (thrown, capped, _) = thrown_dice(&roll, natural(&roll));
         assert_eq!((thrown.len(), capped), (MAX_THROWN_DICE, true));
     }
 
@@ -205,7 +359,7 @@ mod tests {
     fn losing_attempt_and_dropped_dice_do_not_count() {
         let expr = parse_expr("adv 4d6kh3").unwrap();
         let roll = roll_detailed(&expr, &mut StdRng::seed_from_u64(3));
-        let (thrown, _, _) = thrown_dice(&roll);
+        let (thrown, _, _) = thrown_dice(&roll, natural(&roll));
         assert_eq!(thrown.len(), 8);
         // Only the three kept dice of the chosen attempt count.
         assert_eq!(thrown.iter().filter(|t| t.counts).count(), 3);

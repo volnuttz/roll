@@ -55,6 +55,9 @@ fn handle_tray(app: &mut App, key: KeyEvent) {
                     '-' | '_' => app.add_bonus(-1),
                     'r' | 'R' => app.reroll(),
                     '/' | 'i' | 'e' => app.focus_input(),
+                    '[' => app.nudge_target(-1),
+                    ']' => app.nudge_target(1),
+                    'x' | 'X' => app.clear_target(),
                     'h' | 'H' => app.toggle_history(),
                     't' | 'T' => app.toggle_light(),
                     'c' => app.next_tray(),
@@ -236,6 +239,20 @@ mod tests {
         assert_eq!(app.focus, Focus::Tray);
         press(&mut app, KeyCode::Char('q'));
         assert!(app.should_quit);
+    }
+
+    #[test]
+    fn brackets_set_the_target_and_x_clears_it() {
+        let mut app = app(None);
+        press(&mut app, KeyCode::Char('6'));
+        press(&mut app, KeyCode::Char(']'));
+        assert_eq!(app.target, Some(11));
+        press(&mut app, KeyCode::Char(']'));
+        press(&mut app, KeyCode::Char(']'));
+        press(&mut app, KeyCode::Char('['));
+        assert_eq!(app.target, Some(12));
+        press(&mut app, KeyCode::Char('x'));
+        assert_eq!(app.target, None);
     }
 
     #[test]

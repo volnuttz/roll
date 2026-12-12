@@ -39,3 +39,14 @@ pub(crate) fn ink_for(c: [u8; 3]) -> [u8; 3] {
         [255, 255, 255]
     }
 }
+
+/// Glow and total colour for a natural 20 (gold) or natural 1 (ice blue),
+/// on the dark or light background.
+pub(crate) fn natural_rgb(twenty: bool, light: bool) -> [u8; 3] {
+    match (twenty, light) {
+        (true, false) => [0xf6, 0xc6, 0x45],
+        (true, true) => [0xa6, 0x72, 0x00],
+        (false, false) => [0x7d, 0xb6, 0xff],
+        (false, true) => [0x23, 0x5c, 0xb8],
+    }
+}

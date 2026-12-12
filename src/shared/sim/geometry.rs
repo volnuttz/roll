@@ -91,24 +91,53 @@ impl DieModel {
     }
 }
 
+/// How a die's numbers are printed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Faces {
+    /// `1` to `sides`; a d10 prints its 10 as `0`.
+    #[default]
+    Plain,
+    /// The tens die of a d100 pair: a d10 printed `10` to `90`, and `00` for
+    /// its 10.
+    Tens,
+}
+
 /// Text printed for a value on a die with `sides` faces.
 pub fn label_text(sides: u32, value: u32) -> String {
-    match (sides, value) {
-        (10, 10) => "0".to_string(),
-        (s, 6 | 9) if s >= 8 => format!("{value}."),
+    face_text(sides, value, Faces::Plain)
+}
+
+/// Text printed for a value, for either kind of face.
+pub fn face_text(sides: u32, value: u32, faces: Faces) -> String {
+    match (faces, sides, value) {
+        (Faces::Tens, 10, 10) => "00".to_string(),
+        (Faces::Tens, 10, _) => format!("{value}0"),
+        (_, 10, 10) => "0".to_string(),
+        (_, s, 6 | 9) if s >= 8 => format!("{value}."),
         _ => value.to_string(),
     }
+}
+
+/// The two d10 values that show a d100 result: tens (`10` prints `00`) and
+/// units (`10` prints `0`). `00` and `0` together read 100.
+pub fn percentile_pair(value: u32) -> (u32, u32) {
+    let tens = value % 100 / 10;
+    let units = value % 10;
+    let as_d10 = |digit: u32| if digit == 0 { 10 } else { digit };
+    (as_d10(tens), as_d10(units))
 }
 
 /// Every distinct label text any drawable die can show.
 pub fn all_label_texts() -> Vec<String> {
     let mut texts: Vec<String> = Vec::new();
-    for sides in DRAWABLE_SIDES {
-        for value in 1..=sides {
-            let text = label_text(sides, value);
-            if !texts.contains(&text) {
-                texts.push(text);
-            }
+    let tens = (1..=10).map(|v| face_text(10, v, Faces::Tens));
+    for text in DRAWABLE_SIDES
+        .iter()
+        .flat_map(|&sides| (1..=sides).map(move |v| label_text(sides, v)))
+        .chain(tens)
+    {
+        if !texts.contains(&text) {
+            texts.push(text);
         }
     }
     texts
@@ -412,6 +441,24 @@ mod tests {
         assert_eq!(label_text(20, 6), "6.");
         assert_eq!(label_text(12, 9), "9.");
         assert_eq!(label_text(10, 10), "0");
-        assert!(all_label_texts().len() <= 32);
+        assert_eq!(face_text(10, 10, Faces::Tens), "00");
+        assert_eq!(face_text(10, 6, Faces::Tens), "60");
+        assert!(all_label_texts().contains(&"00".to_string()));
+        assert!(all_label_texts().len() <= 40);
+    }
+
+    #[test]
+    fn percentile_pairs_read_back() {
+        let read = |(tens, units): (u32, u32)| {
+            let t = if tens == 10 { 0 } else { tens * 10 };
+            let u = if units == 10 { 0 } else { units };
+            if t + u == 0 { 100 } else { t + u }
+        };
+        for value in 1..=100 {
+            assert_eq!(read(percentile_pair(value)), value, "{value}");
+        }
+        assert_eq!(percentile_pair(100), (10, 10));
+        assert_eq!(percentile_pair(7), (10, 7));
+        assert_eq!(percentile_pair(40), (4, 10));
     }
 }

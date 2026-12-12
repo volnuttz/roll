@@ -1,5 +1,6 @@
 use super::*;
 use crate::shared::palette::DICE;
+use crate::shared::sim::geometry::Faces;
 use eframe::egui::{Id, Key, Pos2};
 use std::time::Duration;
 
@@ -218,4 +219,69 @@ fn numbers_contrast_with_the_dice_colour() {
     assert_eq!(ink_for([250, 240, 200]), black);
     let palette = app(None).palette();
     assert!(palette.ink.iter().all(|&v| v == 0.0));
+}
+
+#[test]
+fn brackets_set_a_target_and_x_clears_it() {
+    let ctx = egui::Context::default();
+    let mut app = app(None);
+    frame(&mut app, &ctx, 960.0, vec![key(Key::Num6)]);
+    frame(&mut app, &ctx, 960.0, vec![key(Key::CloseBracket)]);
+    assert_eq!(app.target, Some(11));
+    frame(
+        &mut app,
+        &ctx,
+        960.0,
+        vec![
+            key(Key::CloseBracket),
+            key(Key::OpenBracket),
+            key(Key::OpenBracket),
+        ],
+    );
+    assert_eq!(app.target, Some(10));
+    assert_eq!(
+        app.odds.summary(&app.input, app.target).unwrap(),
+        "1–20 · avg 10.5 · ≥10 55%"
+    );
+    frame(&mut app, &ctx, 960.0, vec![key(Key::X)]);
+    assert_eq!(app.target, None);
+}
+
+#[test]
+fn a_d100_lands_as_tens_and_units() {
+    let ctx = egui::Context::default();
+    let mut app = app(Some("d100"));
+    frame(&mut app, &ctx, 960.0, Vec::new());
+    skip_animation(&mut app);
+    frame(&mut app, &ctx, 960.0, Vec::new());
+    let faces: Vec<Faces> = app.table.iter().map(|(d, _)| d.faces).collect();
+    assert_eq!(faces, [Faces::Tens, Faces::Plain]);
+    assert!(app.table.iter().all(|(d, _)| d.sides == 10));
+    let Shown::Result(rolled) = &app.shown else {
+        panic!("expected a result");
+    };
+    assert!(rolled.hidden_sides.is_empty());
+    assert!(rolled.luck.is_some());
+}
+
+#[test]
+fn a_natural_one_glows_and_pulses() {
+    let ctx = egui::Context::default();
+    for _ in 0..400 {
+        let mut app = app(Some("d20"));
+        frame(&mut app, &ctx, 960.0, Vec::new());
+        skip_animation(&mut app);
+        frame(&mut app, &ctx, 960.0, Vec::new());
+        let Some((natural, t)) = app.natural_effect() else {
+            continue;
+        };
+        assert!(t < 1.0);
+        assert_eq!(app.table[0].0.natural, Some(natural));
+        // Drawing the pulse and the steady glow both work headless.
+        frame(&mut app, &ctx, 960.0, Vec::new());
+        app.settled = Instant::now().checked_sub(Duration::from_secs(5));
+        frame(&mut app, &ctx, 960.0, Vec::new());
+        return;
+    }
+    panic!("no natural 20 or 1 in 400 rolls");
 }

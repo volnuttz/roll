@@ -9,12 +9,12 @@ use ratatui::layout::{Position, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::{Block, BorderType, Clear, Widget};
 
-use super::app::{App, Focus, Shown};
+use super::app::{App, Focus, PULSE_SECONDS, Shown};
 use super::ascii3d;
 use super::layout::{Areas, BUTTONS, Button, hit};
 use super::theme::{Colors, rgb};
 use crate::shared::pool;
-use crate::shared::session::Rolled;
+use crate::shared::session::{Natural, Rolled};
 
 pub fn draw(f: &mut Frame, app: &App, areas: &Areas) {
     let colors = app.settings.colors();
@@ -98,7 +98,30 @@ fn prompt(buf: &mut Buffer, app: &App, areas: &Areas, colors: &Colors) -> Option
     if focused && app.selected {
         style = style.bg(colors.panel_hi).fg(colors.accent);
     }
+    let shown_w = width(&shown);
     buf.set_string(field.x, row, shown, style);
+
+    // Odds at the right of the prompt, when they fit beside the text.
+    if let Some(odds) = app.odds.summary(&app.input, app.target) {
+        let typed = if app.input.is_empty() && !focused {
+            0
+        } else {
+            shown_w
+        };
+        let odds_w = width(&odds);
+        // Keep clear of the `↵ roll` hint.
+        let end = field.right() - u16::from(pending && !focused && field.width > 0);
+        if typed + 3 + odds_w <= end - field.x {
+            buf.set_string(
+                end - odds_w,
+                row,
+                odds,
+                Style::default()
+                    .fg(colors.muted)
+                    .add_modifier(Modifier::DIM),
+            );
+        }
+    }
 
     if pending && !focused {
         let style = if hovered(app, areas.roll_hint) {
@@ -145,9 +168,16 @@ fn controls(buf: &mut Buffer, app: &App, areas: &Areas, colors: &Colors) {
 
 fn tray(buf: &mut Buffer, app: &App, areas: &Areas) {
     let colors = app.settings.colors();
+    // The rim flashes while a natural 20 or 1 pulses.
+    let rim = match app.natural_effect() {
+        Some((natural, t)) if t < PULSE_SECONDS && f32::fract(t * 3.0) < 0.5 => {
+            rgb(app.natural_rgb(natural))
+        }
+        _ => colors.rim_hi,
+    };
     Block::bordered()
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(colors.rim_hi))
+        .border_style(Style::default().fg(rim))
         .style(Style::default().bg(colors.rim))
         .render(areas.tray, buf);
 
@@ -301,7 +331,7 @@ fn result_view(buf: &mut Buffer, app: &App, rect: Rect, colors: &Colors) {
     }
     match &app.shown {
         Shown::Idle => {
-            let hint = "r again · h history · t light/dark · c C colours · q quit";
+            let hint = "r again · [ ] target · h history · t light/dark · c C colours · q quit";
             let text = truncate(hint, usize::from(rect.width));
             centered(buf, rect, rect.y + 1, &text, colors.muted());
         }
@@ -313,12 +343,23 @@ fn result_view(buf: &mut Buffer, app: &App, rect: Rect, colors: &Colors) {
                 centered(buf, rect, y, &line, style);
             }
         }
-        Shown::Result(rolled) => result_block(buf, rolled, rect, colors),
+        Shown::Result(rolled) => {
+            let natural = app
+                .natural_effect()
+                .map(|(n, _)| (n, rgb(app.natural_rgb(n))));
+            result_block(buf, rolled, natural, rect, colors);
+        }
     }
 }
 
 /// The big total with the expression, dice and notes beside it, centred.
-fn result_block(buf: &mut Buffer, rolled: &Rolled, rect: Rect, colors: &Colors) {
+fn result_block(
+    buf: &mut Buffer,
+    rolled: &Rolled,
+    natural: Option<(Natural, Color)>,
+    rect: Rect,
+    colors: &Colors,
+) {
     let total = rolled.roll.total.to_string();
     let digits_w = big_width(&total);
     let chips = chips(rolled, colors);
@@ -328,7 +369,9 @@ fn result_block(buf: &mut Buffer, rolled: &Rolled, rect: Rect, colors: &Colors) 
         .sum::<u16>()
         .saturating_sub(1);
     let notes = notes(rolled);
-    let side_w = width(&rolled.expression).max(chips_w).max(width(&notes));
+    let label = natural.map(|(n, colour)| (format!("  {}", n.label()), colour));
+    let expression_w = width(&rolled.expression) + label.as_ref().map_or(0, |(t, _)| width(t));
+    let side_w = expression_w.max(chips_w).max(width(&notes));
     let block_w = (digits_w + 3 + side_w).min(rect.width);
     let x = rect.x + rect.width.saturating_sub(block_w) / 2;
     big_number(
@@ -337,7 +380,7 @@ fn result_block(buf: &mut Buffer, rolled: &Rolled, rect: Rect, colors: &Colors) 
         rect.y,
         &total,
         Style::default()
-            .fg(colors.total)
+            .fg(natural.map_or(colors.total, |(_, colour)| colour))
             .add_modifier(Modifier::BOLD),
     );
 
@@ -354,6 +397,17 @@ fn result_block(buf: &mut Buffer, rolled: &Rolled, rect: Rect, colors: &Colors) 
         room,
         colors.muted(),
     );
+    if let Some((text, colour)) = label {
+        let lx = x0 + width(&rolled.expression);
+        if lx + width(&text) <= right {
+            buf.set_string(
+                lx,
+                rect.y,
+                text,
+                Style::default().fg(colour).add_modifier(Modifier::BOLD),
+            );
+        }
+    }
     let mut cx = x0;
     for (text, style) in chips {
         let w = width(&text);
@@ -410,7 +464,7 @@ fn chips(rolled: &Rolled, colors: &Colors) -> Vec<(String, Style)> {
 }
 
 fn notes(rolled: &Rolled) -> String {
-    let mut notes = Vec::new();
+    let mut notes: Vec<String> = rolled.luck.iter().cloned().collect();
     if !rolled.hidden_sides.is_empty() {
         let sizes: Vec<String> = rolled
             .hidden_sides
@@ -620,7 +674,7 @@ mod tests {
         insta::assert_snapshot!(screen(&app, W, H));
     }
 
-    /// d3 and d100 have no 3D model, so the result shows without a throw.
+    /// d3 and d30 have no 3D model, so the result shows without a throw.
     fn rolled_without_a_throw(input: &str) -> App {
         let mut app = app(Some(input));
         app.advance();
@@ -630,12 +684,65 @@ mod tests {
 
     #[test]
     fn snapshot_result() {
-        insta::assert_snapshot!(screen(&rolled_without_a_throw("3d3+1d100kh1-2"), W, H));
+        insta::assert_snapshot!(screen(&rolled_without_a_throw("3d3+1d30kh1-2"), W, H));
     }
 
     #[test]
     fn snapshot_advantage_result() {
-        insta::assert_snapshot!(screen(&rolled_without_a_throw("adv 1d100+5"), W, H));
+        insta::assert_snapshot!(screen(&rolled_without_a_throw("adv 1d30+5"), W, H));
+    }
+
+    #[test]
+    fn snapshot_pool_with_a_target() {
+        let mut app = app(None);
+        app.add_die(20, 1);
+        app.add_bonus(5);
+        app.nudge_target(1);
+        app.nudge_target(1);
+        insta::assert_snapshot!(screen(&app, W, H));
+    }
+
+    #[test]
+    fn odds_give_way_to_long_expressions() {
+        let mut app = app(None);
+        app.add_die(6, 2);
+        assert!(screen(&app, W, H).contains("2–12 · avg 7"));
+        app.focus_input();
+        for c in " + 1d4 + 1d6 + 1d8 + 1d10 + 1d12 + 1d20 + 7".chars() {
+            app.insert_char(c);
+        }
+        assert!(!screen(&app, W, H).contains("avg"));
+        assert!(!screen(&app, 60, H).contains("avg"));
+    }
+
+    #[test]
+    fn a_natural_twenty_is_named_and_coloured() {
+        let mut found = false;
+        for seed in 0..200 {
+            let mut app =
+                crate::tui::app::App::new(Some("d20+1"), rand::SeedableRng::seed_from_u64(seed));
+            app.advance();
+            skip_animation(&mut app);
+            app.advance();
+            let Shown::Result(rolled) = &app.shown else {
+                panic!("no result");
+            };
+            if rolled.natural != Some(Natural::Twenty) {
+                continue;
+            }
+            found = true;
+            let text = screen(&app, W, H);
+            assert!(text.contains("natural 20"), "{text}");
+            assert!(text.contains("top 5%"), "{text}");
+            let views = app.dice_views();
+            assert!(views[0].glow.is_some());
+            // Long after the pulse the glow stays, dimmer.
+            app.settled = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(5));
+            assert!(!app.pulsing());
+            assert!(app.dice_views()[0].glow.is_some_and(|(_, s)| s < 1.0));
+            break;
+        }
+        assert!(found, "no natural 20 in 200 seeds");
     }
 
     #[test]
@@ -648,7 +755,7 @@ mod tests {
     #[test]
     fn snapshot_history() {
         let mut app = app(None);
-        for input in ["1d3", "2d100", "dis d3+1"] {
+        for input in ["1d3", "2d30", "dis d3+1"] {
             app.request_roll(input);
             app.advance();
         }
@@ -703,6 +810,8 @@ mod tests {
                     sides,
                     values: model.steered_values(top, value),
                     counts: true,
+                    faces: crate::shared::sim::geometry::Faces::Plain,
+                    natural: None,
                 };
                 (table_die, Placement { position, rotation })
             })
