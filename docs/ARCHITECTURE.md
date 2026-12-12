@@ -130,3 +130,10 @@ Tests that guard the public contracts:
   with `cargo insta review`, or `INSTA_UPDATE=always cargo test` without
   cargo-insta, and review the diff. No snapshot depends on a physics throw,
   which can differ in the last bits between platforms.
+
+Benchmarks (criterion) cover the hot paths: `crates/roll-core/benches/core.rs`
+for parsing, rolling, exact probability and simulations
+(`cargo bench -p roll-core`), and `benches/physics.rs` for `physics::throw`
+(`cargo bench --bench physics`). The physics lives in the executable, not the
+library, so that benchmark compiles `src/dice3d/geometry.rs` and
+`physics.rs` in directly; keep their `use` paths relative (`super::`).

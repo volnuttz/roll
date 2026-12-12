@@ -23,10 +23,16 @@ rand = { version = "0.9", default-features = false }
 serde = { version = "1", default-features = false, features = ["derive", "alloc"], optional = true }
 
 [dev-dependencies]
+# Benchmarks (benches/), without plots or rayon.
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 # Parser property tests; without `fork` and `timeout`, which need tempfile.
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 rand = { version = "0.9", features = ["small_rng"] }
 serde_json = "1"
+
+[[bench]]
+name = "core"
+harness = false
 
 [[example]]
 name = "basic"

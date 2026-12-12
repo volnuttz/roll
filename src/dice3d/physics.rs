@@ -215,8 +215,8 @@ fn simulate(dice: &[&DieModel], scale: f32, half: Vec2, rng: &mut impl Rng) -> (
 
 #[cfg(test)]
 mod tests {
+    use super::super::geometry::DRAWABLE_SIDES;
     use super::*;
-    use crate::dice3d::geometry::DRAWABLE_SIDES;
     use rand::SeedableRng;
     use rand::rngs::StdRng;
 

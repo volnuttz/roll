@@ -40,6 +40,9 @@ cargo test -p roll-core --no-default-features
 cargo test -p roll-core --all-features
 cargo build -p roll-core --no-default-features --target wasm32-unknown-unknown
 cargo run -p roll-core --example basic
+# benchmarks (criterion; reports in target/criterion/):
+cargo bench -p roll-core
+cargo bench --bench physics
 ```
 
 ## Code map
