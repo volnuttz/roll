@@ -6,10 +6,11 @@
 
 use super::ascii3d::{self, DieView};
 use super::theme::Settings;
-use crate::shared::palette::{DICE, TRAYS};
+use crate::shared::odds::OddsCache;
+use crate::shared::palette::{DICE, TRAYS, natural_rgb};
 use crate::shared::pool;
-use crate::shared::session::{Rolled, roll_quiet, summary};
-use crate::shared::sim::geometry::{DRAWABLE_SIDES, DieModel};
+use crate::shared::session::{Natural, Rolled, roll_quiet, summary};
+use crate::shared::sim::geometry::{DRAWABLE_SIDES, DieModel, Faces};
 use crate::shared::sim::physics::{self, Placement, Throw};
 use rand::rngs::StdRng;
 use roll::Modifier;
@@ -17,6 +18,8 @@ use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
 
 const MAX_HISTORY: usize = 50;
+/// How long a natural 20 or 1 pulses before its glow settles.
+pub const PULSE_SECONDS: f32 = 1.6;
 
 /// Where key presses go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +35,9 @@ pub struct TableDie {
     pub sides: u32,
     pub values: Vec<u32>,
     pub counts: bool,
+    pub faces: Faces,
+    /// Glows once the dice settle.
+    pub natural: Option<Natural>,
 }
 
 pub struct Animation {
@@ -90,6 +96,12 @@ pub struct App {
     /// Terminal summary of each roll, printed after the TUI closes.
     pub log: Vec<String>,
     pub should_quit: bool,
+    /// Odds of the prompt, worked out when it changes.
+    pub odds: OddsCache,
+    /// The total to beat for the odds in the prompt row, set with `[` and `]`.
+    pub target: Option<i64>,
+    /// When the last result landed, for the natural 20 and 1 effects.
+    pub settled: Option<Instant>,
 }
 
 impl App {
@@ -123,6 +135,9 @@ impl App {
             hover: None,
             log: Vec::new(),
             should_quit: false,
+            odds: OddsCache::default(),
+            target: None,
+            settled: None,
         };
         if let Some(text) = initial.map(str::trim).filter(|t| !t.is_empty()) {
             app.request_roll(text);
@@ -174,7 +189,38 @@ impl App {
     }
 
     pub fn is_busy(&self) -> bool {
-        self.animation.is_some() || !self.queue.is_empty()
+        self.animation.is_some() || !self.queue.is_empty() || self.pulsing()
+    }
+
+    /// The natural 20 or 1 of the result on show, and seconds since it landed.
+    pub fn natural_effect(&self) -> Option<(Natural, f32)> {
+        if self.animation.is_some() {
+            return None;
+        }
+        let Shown::Result(rolled) = &self.shown else {
+            return None;
+        };
+        Some((rolled.natural?, self.settled?.elapsed().as_secs_f32()))
+    }
+
+    /// A natural 20 or 1 has just landed and still pulses.
+    pub fn pulsing(&self) -> bool {
+        self.natural_effect()
+            .is_some_and(|(_, t)| t < PULSE_SECONDS)
+    }
+
+    /// The colour of a natural 20 or 1 in the current mode.
+    pub fn natural_rgb(&self, natural: Natural) -> [u8; 3] {
+        natural_rgb(natural == Natural::Twenty, self.settings.light)
+    }
+
+    /// Raise or lower the target; the first nudge starts at the average.
+    pub fn nudge_target(&mut self, delta: i64) {
+        self.target = Some(self.odds.nudge(&self.input, self.target, delta));
+    }
+
+    pub fn clear_target(&mut self) {
+        self.target = None;
     }
 
     /// Finish a throw that has played out and start the next queued roll.
@@ -226,6 +272,8 @@ impl App {
                 sides: t.sides,
                 values: model.steered_values(top, t.value),
                 counts: t.counts,
+                faces: t.faces,
+                natural: t.natural,
             })
             .collect();
         self.table.clear();
@@ -249,6 +297,7 @@ impl App {
             },
         );
         self.history.truncate(MAX_HISTORY);
+        self.settled = Some(Instant::now());
         self.history_selected = self
             .history_selected
             .map(|i| (i + 1).min(self.history.len() - 1));
@@ -272,10 +321,21 @@ impl App {
                         placement: *placement,
                         scale: anim.scale,
                         tint: 1.0,
+                        faces: die.faces,
+                        glow: None,
                     })
                 })
                 .collect()
         } else {
+            let effect = self.natural_effect();
+            let strength = effect.map_or(0.0, |(_, t)| {
+                if t < PULSE_SECONDS {
+                    // Blink a few times, then settle.
+                    if f32::fract(t * 3.0) < 0.5 { 1.0 } else { 0.45 }
+                } else {
+                    0.7
+                }
+            });
             self.table
                 .iter()
                 .filter_map(|(die, placement)| {
@@ -285,6 +345,10 @@ impl App {
                         placement: *placement,
                         scale: self.table_scale,
                         tint: if die.counts { 1.0 } else { 0.5 },
+                        faces: die.faces,
+                        glow: effect
+                            .filter(|(n, _)| die.natural == Some(*n))
+                            .map(|(n, _)| (self.natural_rgb(n), strength)),
                     })
                 })
                 .collect()
@@ -577,6 +641,36 @@ pub(crate) mod tests {
         let views = app.dice_views();
         assert_eq!(views.len(), 2);
         assert_eq!(views.iter().filter(|v| v.tint < 1.0).count(), 1);
+    }
+
+    #[test]
+    fn a_d100_is_thrown_as_two_d10s() {
+        let mut app = app(Some("d100"));
+        app.advance();
+        assert!(app.animation.is_some());
+        skip_animation(&mut app);
+        app.advance();
+        let views = app.dice_views();
+        assert_eq!(views.len(), 2);
+        assert_eq!(views[0].faces, Faces::Tens);
+        assert_eq!(views[1].faces, Faces::Plain);
+        assert!(views.iter().all(|v| v.model.sides == 10));
+        let Shown::Result(rolled) = &app.shown else {
+            panic!("no result");
+        };
+        assert!(rolled.hidden_sides.is_empty());
+    }
+
+    #[test]
+    fn the_target_starts_at_the_average() {
+        let mut app = app(None);
+        app.add_die(6, 3);
+        app.nudge_target(-1);
+        assert_eq!(app.target, Some(11));
+        app.nudge_target(-1);
+        assert_eq!(app.target, Some(10));
+        app.clear_target();
+        assert_eq!(app.target, None);
     }
 
     #[test]

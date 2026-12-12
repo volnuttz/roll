@@ -15,10 +15,11 @@ mod ui;
 
 use super::StartError;
 use super::render::{self, GlyphAtlas, Palette};
+use crate::shared::odds::OddsCache;
 use crate::shared::palette::ink_for;
 use crate::shared::pool;
-use crate::shared::session::{Rolled, roll_input};
-use crate::shared::sim::geometry::{DRAWABLE_SIDES, DieModel};
+use crate::shared::session::{Natural, Rolled, roll_input};
+use crate::shared::sim::geometry::{DRAWABLE_SIDES, DieModel, Faces};
 use crate::shared::sim::physics::{self, Placement, Throw};
 use eframe::egui::{self, Rect, Vec2, vec2};
 use roll::Modifier;
@@ -35,6 +36,9 @@ struct TableDie {
     sides: u32,
     values: Vec<u32>,
     counts: bool,
+    faces: Faces,
+    /// Glows once the dice settle.
+    natural: Option<Natural>,
 }
 
 struct Animation {
@@ -78,6 +82,12 @@ pub struct DiceApp {
     tray_size: Vec2,
     /// The felt on screen, where the history panel opens.
     tray_rect: Rect,
+    /// Odds of the prompt, worked out when it changes.
+    odds: OddsCache,
+    /// The total to beat for the odds under the prompt, set with `[` and `]`.
+    target: Option<i64>,
+    /// When the last result landed, for the natural 20 and 1 effects.
+    settled: Option<Instant>,
 }
 
 impl DiceApp {
@@ -128,7 +138,15 @@ impl DiceApp {
             theme_open: false,
             tray_size: vec2(700.0, 450.0),
             tray_rect: Rect::NOTHING,
+            odds: OddsCache::default(),
+            target: None,
+            settled: None,
         }
+    }
+
+    /// Raise or lower the target; the first nudge starts at the average.
+    fn nudge_target(&mut self, delta: i64) {
+        self.target = Some(self.odds.nudge(&self.input, self.target, delta));
     }
 
     /// Queue a roll; the prompt shows it until a new pool starts.
@@ -224,6 +242,8 @@ impl DiceApp {
                 sides: t.sides,
                 values: model.steered_values(top, t.value),
                 counts: t.counts,
+                faces: t.faces,
+                natural: t.natural,
             })
             .collect();
         self.table.clear();
@@ -247,6 +267,7 @@ impl DiceApp {
             },
         );
         self.history.truncate(MAX_HISTORY);
+        self.settled = Some(Instant::now());
         self.shown = Shown::Result(rolled);
     }
 

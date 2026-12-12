@@ -4,14 +4,18 @@
 use super::theme::{Colors, Settings, apply_style, rgb};
 use super::{BUTTONS, DiceApp, INPUT_ID, Rolled, Shown, current_frame};
 use crate::gui::render::{self, DieDraw, TrayScene};
-use crate::shared::palette::{DICE, TRAYS, ink_for};
+use crate::shared::palette::{DICE, TRAYS, ink_for, natural_rgb};
 use crate::shared::pool;
+use crate::shared::session::Natural;
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontId, Id, Key, Layout, Pos2, Rect, RichText,
     Sense, Stroke, StrokeKind, pos2, vec2,
 };
+use rapier3d::glamx::Vec3;
 
 const TRAY_CORNER: f32 = 10.0;
+/// How long a natural 20 or 1 pulses before its glow settles.
+const PULSE_SECONDS: f32 = 1.6;
 
 impl DiceApp {
     /// Lay out one frame and advance the roll queue.
@@ -67,9 +71,28 @@ impl DiceApp {
         }
 
         self.advance();
-        if self.animation.is_some() || !self.queue.is_empty() {
+        let pulsing = self
+            .natural_effect()
+            .is_some_and(|(_, t)| t < PULSE_SECONDS);
+        if self.animation.is_some() || !self.queue.is_empty() || pulsing {
             ctx.request_repaint();
         }
+    }
+
+    /// The natural 20 or 1 of the result on show, and seconds since it landed.
+    pub(super) fn natural_effect(&self) -> Option<(Natural, f32)> {
+        if self.animation.is_some() {
+            return None;
+        }
+        let Shown::Result(rolled) = &self.shown else {
+            return None;
+        };
+        let natural = rolled.natural?;
+        Some((natural, self.settled?.elapsed().as_secs_f32()))
+    }
+
+    fn natural_color(&self, natural: Natural) -> Color32 {
+        rgb(natural_rgb(natural == Natural::Twenty, self.settings.light))
     }
 
     /// `› expression` on the left; history and theme icons on the right.
@@ -106,6 +129,7 @@ impl DiceApp {
             if edit.response.changed() {
                 self.fresh = false;
             }
+            self.prompt_odds(ui, &edit, colors);
             if edit.response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                 self.throw();
             }
@@ -161,6 +185,30 @@ impl DiceApp {
                 }
             });
         });
+    }
+
+    /// The prompt's odds, right-aligned in the text field when they fit
+    /// beside the text.
+    fn prompt_odds(&self, ui: &egui::Ui, edit: &egui::text_edit::TextEditOutput, colors: &Colors) {
+        let Some(odds) = self.odds.summary(&self.input, self.target) else {
+            return;
+        };
+        let galley = ui
+            .painter()
+            .layout_no_wrap(odds, FontId::proportional(12.0), colors.muted);
+        let rect = edit.response.rect;
+        let typed = if self.input.is_empty() {
+            0.0
+        } else {
+            edit.galley.size().x
+        };
+        if typed + 24.0 + galley.size().x <= rect.width() {
+            let at = pos2(
+                rect.right() - galley.size().x,
+                rect.center().y - galley.size().y / 2.0,
+            );
+            ui.painter().galley(at, galley, colors.muted);
+        }
     }
 
     fn theme_popup(&mut self, ctx: &egui::Context, colors: &Colors) {
@@ -260,6 +308,7 @@ impl DiceApp {
                         placement: *placement,
                         scale: anim.scale,
                         tint: 1.0,
+                        faces: die.faces,
                     });
                 }
             }
@@ -272,6 +321,7 @@ impl DiceApp {
                         placement: *placement,
                         scale: self.table_scale,
                         tint: if die.counts { 1.0 } else { 0.5 },
+                        faces: die.faces,
                     });
                 }
             }
@@ -285,6 +335,7 @@ impl DiceApp {
             TRAY_CORNER,
         );
         ui.painter().add(render::paint_callback(inner, scene));
+        self.glow(ui.painter(), inner);
         if empty {
             ui.painter().text(
                 inner.center(),
@@ -304,6 +355,41 @@ impl DiceApp {
                 self.history_open = false;
             } else if self.pending() {
                 self.throw();
+            }
+        }
+    }
+
+    /// A ring around each die that rolled the natural 20 or 1: it pulses
+    /// when the dice land, then stays lit.
+    fn glow(&self, painter: &egui::Painter, felt: Rect) {
+        let Some((natural, t)) = self.natural_effect() else {
+            return;
+        };
+        let size = [felt.width(), felt.height()];
+        let at = |p: Vec3| {
+            let [x, y] = render::project(size, p);
+            pos2(felt.left() + x, felt.top() + y)
+        };
+        let pulse = if t < PULSE_SECONDS {
+            let fade = 1.0 - t / PULSE_SECONDS;
+            0.6 + 0.4 * fade * (t * std::f32::consts::TAU * 1.5).cos().abs()
+        } else {
+            0.6
+        };
+        let color = self.natural_color(natural);
+        for (die, placement) in &self.table {
+            if die.natural != Some(natural) {
+                continue;
+            }
+            let center = at(placement.position);
+            let edge = at(placement.position + Vec3::X * self.table_scale * 1.15);
+            let radius = (edge.x - center.x).abs().max(8.0) * (1.0 + 0.08 * pulse);
+            for (grow, width, alpha) in [(0.0, 2.5, 0.9), (4.0, 4.0, 0.35), (9.0, 6.0, 0.15)] {
+                painter.circle_stroke(
+                    center,
+                    radius + grow,
+                    Stroke::new(width, color.gamma_multiply(alpha * pulse)),
+                );
             }
         }
     }
@@ -483,7 +569,7 @@ impl DiceApp {
                 painter.text(
                     rect.center(),
                     Align2::CENTER_CENTER,
-                    "R again · H history · T theme · / type",
+                    "R again · [ ] target · H history · T theme · / type",
                     FontId::proportional(13.0),
                     colors.muted,
                 );
@@ -498,13 +584,34 @@ impl DiceApp {
                 );
             }
             Shown::Result(rolled) => {
-                let total =
-                    painter.layout_no_wrap(rolled.roll.total.to_string(), big, colors.total);
-                let expression = painter.layout_no_wrap(
+                let effect = self.natural_effect();
+                let (big, total_color) = match effect {
+                    Some((natural, t)) => {
+                        // Pop when the dice land, then settle at full size.
+                        let pop = (1.0 - t / 0.45).clamp(0.0, 1.0);
+                        (
+                            FontId::proportional(40.0 * (1.0 + 0.3 * pop * pop)),
+                            self.natural_color(natural),
+                        )
+                    }
+                    None => (big, colors.total),
+                };
+                let total = painter.layout_no_wrap(rolled.roll.total.to_string(), big, total_color);
+                let mut job = egui::text::LayoutJob::single_section(
                     rolled.expression.clone(),
-                    FontId::monospace(12.0),
-                    colors.muted,
+                    egui::TextFormat::simple(FontId::monospace(12.0), colors.muted),
                 );
+                if let Some((natural, _)) = effect {
+                    job.append(
+                        natural.label(),
+                        12.0,
+                        egui::TextFormat::simple(
+                            FontId::proportional(12.0),
+                            self.natural_color(natural),
+                        ),
+                    );
+                }
+                let expression = painter.layout_job(job);
                 let chips = chip_job(rolled, colors);
                 let chips = painter.layout_job(chips);
                 let notes = notes(rolled);
@@ -515,7 +622,7 @@ impl DiceApp {
                 painter.galley(
                     pos2(left, rect.center().y - total.size().y / 2.0),
                     total.clone(),
-                    colors.total,
+                    total_color,
                 );
                 let x = left + total.size().x + 16.0;
                 let lines = [expression, chips, notes];
@@ -571,7 +678,7 @@ fn chip_job(rolled: &Rolled, colors: &Colors) -> egui::text::LayoutJob {
 }
 
 fn notes(rolled: &Rolled) -> String {
-    let mut notes = Vec::new();
+    let mut notes: Vec<String> = rolled.luck.iter().cloned().collect();
     if !rolled.hidden_sides.is_empty() {
         let sizes: Vec<String> = rolled
             .hidden_sides

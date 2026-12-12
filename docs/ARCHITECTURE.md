@@ -35,10 +35,11 @@ The repository is a Cargo workspace with two published packages:
 | `src/tui/ui.rs` | Ratatui rendering of the prompt and controls, tray, centred result, button row, and history overlay. |
 | `src/tui/theme.rs` | TUI colours, matching the 3D window's dark and light modes. |
 | `src/shared/mod.rs` | Code shared by the window and the TUI, free of egui, wgpu and terminal dependencies. |
-| `src/shared/session.rs` | Rolling for both front ends: parsing, `roll_detailed()`, terminal summary, and choosing which dice are thrown. |
+| `src/shared/session.rs` | Rolling for both front ends: parsing, `roll_detailed()`, terminal summary, choosing which dice are thrown (a d100 as a tens and a units d10), natural 20s and 1s, and the result's rarity. |
 | `src/shared/pool.rs` | Building a roll one die at a time in the prompt text (add or remove dice, advantage, bonus), and the tumbling total shown while dice roll; shared by the window and the TUI. |
-| `src/shared/palette.rs` | Tray and dice colours offered by both theme panels, and the ink colour that reads on each. |
-| `src/shared/sim/geometry.rs` | Polyhedral die models (d4–d20), faces, label placement, and label steering so a chosen face shows a chosen value. |
+| `src/shared/odds.rs` | Odds for the prompt (range, average, chance of a target) and the rarity of a result: exact distributions for plain dice, keep rules and advantage, a fixed-seed simulation for large pools, and a cache keyed on the prompt text. |
+| `src/shared/palette.rs` | Tray and dice colours offered by both theme panels, the ink colour that reads on each, and the natural 20 and 1 colours. |
+| `src/shared/sim/geometry.rs` | Polyhedral die models (d4–d20), faces, label placement and texts (including the `00`–`90` tens die), and label steering so a chosen face shows a chosen value. |
 | `src/shared/sim/physics.rs` | rapier3d throw simulation, recorded ahead of time, and detection of the face that lands on top. |
 | `src/gui/mod.rs` | `--gui` entry point: window options. |
 | `src/gui/app/mod.rs` | egui application state and transitions: prompt and dice pool, roll queue, animation playback, history, and the dice buttons. |

@@ -3,6 +3,7 @@
 //!
 //! Nothing here depends on egui, wgpu or the terminal.
 
+pub(crate) mod odds;
 pub(crate) mod palette;
 pub(crate) mod pool;
 pub(crate) mod session;

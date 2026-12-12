@@ -5,6 +5,21 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+
+- `--gui` and `--tui` show the odds of the roll in the prompt: its range,
+  average and, with a target set by `[` and `]` (`X` clears it), the chance
+  of meeting it, such as `6–25 · avg 15.5 · ≥17 45%`. Keep rules and
+  advantage are worked out exactly; very large pools are simulated (marked
+  `≈`).
+- After each roll, both front ends say how rare the total was, such as
+  `top 5%` or `bottom 12%`.
+- A natural 20 or natural 1 on a d20 that counts is named next to the total,
+  which turns gold (20) or blue (1); the die glows on the tray, pulsing as it
+  lands. In the TUI the tray rim flashes too.
+- d100 is thrown in 3D as a pair of d10s, a tens die (`00`–`90`) and a units
+  die, instead of being listed only as a number.
+
 ### Changed
 
 - **Breaking (`roll-core` 0.2.0):** `Keep`, `Modifier` and `ProbabilityQuery`

@@ -174,12 +174,22 @@ tray with the same physics as `--gui`. While they roll, the total spins through
 possible values and lands on the result when the dice settle. Dice that do not
 count (dropped by a keep rule, or in the losing advantage roll) are dimmed.
 
+The right end of the prompt shows the odds of the roll you are building: its
+range and average, such as `6–25 · avg 15.5`. Press `]` or `[` to set a target
+(it starts at the average) and the chance of meeting it joins them, as in
+`≥17 45%`; `x` clears it. Keep rules and advantage are worked out exactly; very
+large pools are simulated and marked `≈`. Under each result, a note says how
+rare the total was, such as `top 5%`. A natural 20 or natural 1 on a d20 that
+counts is named beside the total, which turns gold or blue, and the die glows
+on the tray.
+
 | Key | Action |
 |---|---|
 | `1` to `6` | Add a d4, d6, d8, d10, d12 or d20 to the roll |
 | `a` / `d` | Toggle advantage / disadvantage (an empty roll becomes `d20`) |
 | `+` / `-` | Raise or lower the flat bonus |
 | `Backspace` | Remove the last die |
+| `[` / `]` | Lower or raise the target shown with the odds; `x` clears it |
 | `Space` / `Enter` | Throw the roll in the prompt |
 | `r` | Throw the last roll again |
 | `/` or `i` | Type an expression; `Enter` throws it, `Esc` leaves the prompt |
@@ -208,12 +218,15 @@ roll --gui               # opens an empty tray
 
 The window works like the TUI: click the dice buttons (or press `1` to `6`) to
 build a roll in the prompt, then press Space or click the tray to throw it.
+The odds, the target, the `top 5%` note and the natural 20 and natural 1
+glow work as in the TUI.
 
 | Action | Effect |
 |---|---|
 | Click a die button, or press `1` to `6` | Add that die (shift for two) |
 | **adv** / **dis**, or `A` / `D` | Toggle advantage / disadvantage |
 | `+` / `-`, `Backspace` | Change the bonus, remove the last die |
+| `[` / `]`, `X` | Lower or raise the target shown with the odds, or clear it |
 | `Space`, `Enter`, click the tray or **roll** | Throw the roll |
 | Press `/`, type, press Enter | Throw any expression |
 | Press `R` | Throw the last roll again |
@@ -238,7 +251,9 @@ next session.
 ![Light mode with a navy tray, ruby dice and the theme panel open; the 2 dropped by 4d6kh3 is struck through](docs/images/3d-light-theme.png)
 
 d4, d6, d8, d10, d12 and d20 are thrown in 3D, up to 30 dice per roll. Other
-sizes, such as d3 or d100, are rolled and counted but only listed as numbers.
+d100 is thrown as two d10s, a tens die (`00` to `90`) and a units die (`00`
+and `0` read 100). Other sizes, such as d3 or d30, are rolled and counted but
+only listed as numbers.
 `--gui` cannot be combined with the probability, distribution, REPL or TUI
 options.
 
