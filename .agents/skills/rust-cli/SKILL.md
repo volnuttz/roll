@@ -8,14 +8,17 @@ description: Implement and validate changes to the rollcli Rust command-line dic
 Use this skill for parser, rolling, probability, CLI, TUI, or 3D
 window work.
 
-1. Identify the affected layer: `src/lib.rs` for core behavior, `src/main.rs`
+1. Identify the affected layer: `crates/roll-core/src/lib.rs` (the
+   `roll-core` library) for core behavior, `src/main.rs`
    for command-line behavior, `src/tui/` for terminal UI state,
    events, and rendering, or `src/dice3d/` for the `--3d` window (app/UI in
    `app.rs`, die models in `geometry.rs`, physics in `physics.rs`, GPU drawing
    in `render.rs` and `shader.wgsl`).
 2. Preserve deterministic tests where possible. Random behavior should be
    tested through injected or seeded RNG paths when available.
-3. Add or update unit tests in `src/lib.rs` for parser and probability changes.
+3. Add or update unit tests in `crates/roll-core/src/lib.rs` for parser and
+   probability changes. Keep `roll-core` `no_std` (use `core`/`alloc`) and
+   check it with `cargo test -p roll-core --no-default-features`.
 4. Validate with:
 
    ```sh
@@ -38,7 +41,8 @@ window work.
 
 Compatibility notes:
 
-- The crate package is `rollcli`; the installed executable is `roll`.
+- The workspace publishes `roll-core` (the library) and `rollcli` (the
+  executables); the installed executable is `roll`.
 - Dice expressions support advantage/disadvantage, multiple groups, and keep
   rules. Changes to their parsing are public API changes.
 - Exact probability intentionally falls back to Monte Carlo for unsupported

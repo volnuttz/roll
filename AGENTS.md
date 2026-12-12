@@ -2,8 +2,10 @@
 
 ## Project
 
-`rollcli` is a Rust command-line dice roller. The published crate is named
-`rollcli`, while the executable and library are named `roll`.
+`rollcli` is a Rust command-line dice roller. The Cargo workspace publishes
+two crates: `roll-core` (`crates/roll-core/`), the `no_std` dice library for
+integrations, and `rollcli` (the repository root), whose executable and
+library are named `roll`; that library re-exports `roll-core`.
 
 ## Working agreement
 
@@ -18,9 +20,9 @@
 - Keep the MSRV (Rust 1.88, `rust-toolchain.toml`). Several GUI crates are held
   back for it (eframe/egui 0.33, egui-wgpu 0.33, rapier3d 0.32); check
   `rust-version` before bumping them.
-- Keep `src/lib.rs` usable with `default-features = false` (only `rand`).
-  Dependencies for the CLI, TUI or 3D window are optional and enabled by the
-  `app` feature.
+- Keep `roll-core` `no_std` (`core` + `alloc`) and free of front-end
+  dependencies; it depends only on `rand` and optional `serde`. CLI, TUI and
+  3D window dependencies belong to `rollcli`.
 - New dependencies must pass `cargo deny check licenses bans sources`. Prefer a
   scoped exception in `deny.toml` over widening the allow list.
 
@@ -33,14 +35,17 @@ cargo run -- 2d10+4
 cargo test
 cargo fmt -- --check
 cargo clippy --all-targets -- -D warnings
-# The library on its own, as other projects use it:
-cargo test --no-default-features --features serde
-cargo run --example library --no-default-features
+# roll-core on its own, as other projects use it:
+cargo test -p roll-core --no-default-features
+cargo test -p roll-core --all-features
+cargo build -p roll-core --no-default-features --target wasm32-unknown-unknown
+cargo run -p roll-core --example basic
 ```
 
 ## Code map
 
-- `docs/ARCHITECTURE.md`: module boundaries and command flow.
+- `docs/ARCHITECTURE.md`: crates, module boundaries and command flow.
+- `crates/roll-core/`: the dice library (parser, rolls, probability).
 - `docs/DICE-SYNTAX.md`: public dice-expression language reference.
 - `src/dice3d/`: the `--3d` window (egui app, wgpu renderer, rapier3d
   physics, die geometry). See the module table in `docs/ARCHITECTURE.md`.

@@ -182,47 +182,43 @@ working over SSH and on machines without a display.
 
 ## Using roll as a library
 
-The dice parser, roller and probability functions are a Rust library, `roll`,
-in the same `rollcli` package. Turn off the default features to leave out the
-command line, the TUI and the 3D window; the library then depends only on
-`rand`:
+The dice parser, roller and probability functions are a separate crate,
+[`roll-core`](crates/roll-core/README.md). It depends only on `rand`, has no
+command-line, terminal or GPU dependencies, and works in `no_std` and
+WebAssembly:
 
 ```toml
 [dependencies]
-rollcli = { version = "0.6", default-features = false }
-# Serialize / Deserialize for the expression and roll types:
-# rollcli = { version = "0.6", default-features = false, features = ["serde"] }
+roll-core = "0.1"
+# no_std / wasm32-unknown-unknown, with your own RNG:
+# roll-core = { version = "0.1", default-features = false }
+# Serialize / Deserialize for expressions and rolls:
+# roll-core = { version = "0.1", features = ["serde"] }
 ```
-
-The library is imported as `roll`:
 
 ```rust
-use roll::{DiceExpr, ProbabilityQuery, exact_query_probability, roll_detailed};
+use roll_core::{DiceExpr, ProbabilityQuery};
 
-// Parse and roll in one call.
-let total = roll::roll("4d6kh3")?.total;
+let total = roll_core::roll("4d6kh3")?.total;      // parse and roll
 
-// Or parse once, then roll with any `rand::Rng` (seeded ones included).
-let expr: DiceExpr = "adv d20+5".parse()?;
-let result = roll_detailed(&expr, &mut rand::rng());
-for die in &result.attempts[result.chosen].dice {
+let expr: DiceExpr = "adv d20+5".parse()?;         // parse once
+let roll = expr.roll(&mut rand::rng());            // any rand::Rng, seeded too
+for die in &roll.attempts[roll.chosen].dice {      // every die, dropped ones too
     println!("d{} = {} (kept: {})", die.sides, die.value, die.kept);
 }
+let p = expr.exact_probability(ProbabilityQuery::AtLeast(15)); // None with adv
 
-let p = exact_query_probability(&"d20+5".parse()?, ProbabilityQuery::AtLeast(15));
+match roll_core::parse_expr("2d6+3x") {
+    Err(e) => assert_eq!(e.span(), 4..6),          // byte range of the problem
+    Ok(_) => unreachable!(),
+}
 ```
 
-`roll_detailed()` keeps every die, including those dropped by `kh`/`kl` and
-both advantage attempts; `roll_value()` returns only the total, and
-`roll_stats()`, `compute_distribution()` and `estimate_query_probability()`
-give bounds, histograms and simulated probabilities. See
-[`examples/library.rs`](examples/library.rs) (`cargo run --example library
---no-default-features`) and the API documentation on docs.rs.
-
-| Feature | Default | Adds |
-|---|---|---|
-| `app` | yes | The `roll` and `roll-dice` executables, the TUI and the 3D window |
-| `serde` | no | `Serialize` and `Deserialize` for the library types |
+See the [roll-core README](crates/roll-core/README.md), the example in
+`crates/roll-core/examples/basic.rs` (`cargo run -p roll-core --example basic`)
+and the API documentation on docs.rs. The `rollcli` package still exposes the
+same API as `roll` (`use roll::parse_expr`), but pulls in the whole
+application; new integrations should use `roll-core`.
 
 ## Building
 

@@ -1,6 +1,6 @@
 use clap::Parser;
 use roll::{
-    ProbabilityQuery, compute_distribution, dice3d, estimate_query_probability,
+    ParseError, ProbabilityQuery, compute_distribution, dice3d, estimate_query_probability,
     exact_query_probability, parse_expr, render_distribution, roll_verbose, tui,
 };
 use std::io::Write as _;
@@ -81,14 +81,14 @@ struct HandleOptions {
 /// Roll, query or chart one expression and print the result.
 ///
 /// # Errors
-/// If the expression does not parse; the message has not been printed.
+/// If the expression does not parse; the error has not been printed.
 fn handle_expression(
     input: &str,
     options: HandleOptions,
     rng: &mut impl rand::Rng,
-) -> Result<(), String> {
+) -> Result<(), ParseError> {
     let HandleOptions { dist, query, sims } = options;
-    let expr = parse_expr(input).map_err(|e| e.to_string())?;
+    let expr = parse_expr(input)?;
 
     if dist {
         let counts = compute_distribution(&expr, sims, rng);
@@ -122,6 +122,20 @@ fn handle_expression(
     }
 
     Ok(())
+}
+
+/// Print a parse error with the input underneath and a caret line under the
+/// part the error refers to.
+fn report_parse_error(input: &str, error: &ParseError) {
+    eprintln!("Error: {error}");
+    let span = error.span();
+    let (Some(before), Some(inside)) = (input.get(..span.start), input.get(span.clone())) else {
+        return;
+    };
+    let indent = before.chars().count();
+    let width = inside.chars().count().max(1);
+    eprintln!("  {input}");
+    eprintln!("  {}{}", " ".repeat(indent), "^".repeat(width));
 }
 
 fn query_description(query: ProbabilityQuery) -> (&'static str, Vec<i64>) {
@@ -166,7 +180,7 @@ fn run_repl(rng: &mut impl rand::Rng) {
             sims: sims_from_env(),
         };
         if let Err(e) = handle_expression(line, options, rng) {
-            eprintln!("Error: {e}");
+            report_parse_error(line, &e);
         }
     }
 }
@@ -246,7 +260,7 @@ fn main() {
         sims,
     };
     if let Err(e) = handle_expression(&input, options, &mut rng) {
-        eprintln!("Error: {e}");
+        report_parse_error(&input, &e);
         std::process::exit(1);
     }
 }

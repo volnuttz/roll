@@ -37,7 +37,8 @@ jobs:
       - run: cargo fmt -- --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-      - run: cargo package --locked
+      # roll-core is published before the tag (docs/RELEASING.md).
+      - run: cargo package --locked -p rollcli
 
   build:
     needs: verify
