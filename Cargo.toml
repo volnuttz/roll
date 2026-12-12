@@ -1,6 +1,6 @@
 [package]
 name = "rollcli"
-version = "0.5.0"
+version = "0.6.0"
 edition.workspace = true
 rust-version.workspace = true
 description = "A dice roller for tabletop RPGs: command line, terminal UI and a 3D dice window, with advantage/disadvantage and probability estimation"

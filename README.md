@@ -6,14 +6,14 @@ a terminal UI and a desktop window of animated 3D dice.
 
 Install the `rollcli` package; the command is `roll`.
 
-![roll --3d: a red felt tray with a d4, d6, d8, d10, d12 and d20 totalling 29 and a row of dice buttons](docs/images/3d-window.png)
+![roll --gui: a red felt tray with a d4, d6, d8, d10, d12 and d20 totalling 29 and a row of dice buttons](docs/images/3d-window.png)
 
 ## Usage
 
 ```
 roll <expression> [options]
 roll --tui [expression]
-roll --3d [expression]
+roll --gui [expression]
 roll --repl
 roll --version
 ```
@@ -102,7 +102,7 @@ The screen is kept minimal: a prompt on the top row, the felt tray filling the
 middle, the total centred below it, and one row of dice buttons at the bottom.
 You build a roll by picking dice, then throw it: press `2` three times and `6`
 once and the prompt shows `3d6+d20`; press Space and the dice tumble across the
-tray with the same physics as `--3d`. While they roll, the total spins through
+tray with the same physics as `--gui`. While they roll, the total spins through
 possible values and lands on the result when the dice settle. Dice that do not
 count (dropped by a keep rule, or in the losing advantage roll) are dimmed.
 
@@ -130,12 +130,12 @@ uses 24-bit colour; most modern terminals support it.
 
 ### 3D dice window
 
-Use `--3d` to open a desktop window where 3D dice tumble across a felt tray:
+Use `--gui` (or `-g`) to open a desktop window where 3D dice tumble across a felt tray:
 
 ```
-roll --3d 2d6+1d20+3
-roll --3d adv d20+5     # both advantage rolls are thrown; the losing die is dimmed
-roll --3d               # opens an empty tray
+roll --gui 2d6+1d20+3
+roll --gui adv d20+5     # both advantage rolls are thrown; the losing die is dimmed
+roll --gui               # opens an empty tray
 ```
 
 The window works like the TUI: click the dice buttons (or press `1` to `6`) to
@@ -171,7 +171,7 @@ next session.
 
 d4, d6, d8, d10, d12 and d20 are thrown in 3D, up to 30 dice per roll. Other
 sizes, such as d3 or d100, are rolled and counted but only listed as numbers.
-`--3d` cannot be combined with the probability, distribution, REPL or TUI
+`--gui` cannot be combined with the probability, distribution, REPL or TUI
 options.
 
 The window is part of every build; no extra features or system packages are

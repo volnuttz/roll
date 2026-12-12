@@ -1,4 +1,4 @@
-//! Native window with animated 3D dice (`roll --3d`).
+//! Native window with animated 3D dice (`roll --gui`).
 //!
 //! Built on eframe/egui with a wgpu renderer for the dice and rapier3d for the
 //! tumble. Everything is pure Rust: windowing and GPU libraries are loaded at

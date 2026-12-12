@@ -47,3 +47,18 @@ fn stats_and_json_are_not_options() {
         );
     }
 }
+
+#[test]
+fn the_window_flag_is_gui() {
+    let help = String::from_utf8(roll(&["--help"]).stdout).unwrap();
+    assert!(help.contains("-g, --gui"), "{help}");
+
+    // A conflicting flag stops before any window opens. An unknown flag would
+    // fail with "unexpected argument" instead of a conflict.
+    for flag in ["--gui", "-g"] {
+        let output = roll(&[flag, "--repl"]);
+        assert!(!output.status.success(), "{flag}");
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(stderr.contains("cannot be used with"), "{flag}: {stderr}");
+    }
+}

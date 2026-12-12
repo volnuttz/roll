@@ -22,6 +22,6 @@ The GitHub workflow uses native hosted runners for Linux x86_64, macOS Apple
 Silicon, and Windows x86_64. Keep that matrix aligned with the archives listed
 in the release documentation.
 
-Every binary includes the `--3d` window. The workflow's headless smoke tests
+Every binary includes the `--gui` window. The workflow's headless smoke tests
 only prove that plain rolls work without a display; before announcing, open
-`roll --3d d20` from a downloaded archive on a desktop and click a die button.
+`roll --gui d20` from a downloaded archive on a desktop and click a die button.

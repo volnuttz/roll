@@ -24,7 +24,7 @@ The repository is a Cargo workspace with two published packages:
 | `src/tui/ascii3d.rs` | Software renderer that draws the dice tray as shaded, coloured ASCII. |
 | `src/tui/ui.rs` | Ratatui rendering of the prompt and controls, tray, centred result, button row, and history overlay. |
 | `src/tui/theme.rs` | TUI colours, matching the 3D window's dark and light modes. |
-| `src/dice3d/mod.rs` | `--3d` entry point: window options, rolling with `roll_detailed()`, terminal output, and choosing which dice are thrown. |
+| `src/dice3d/mod.rs` | `--gui` entry point: window options, rolling with `roll_detailed()`, terminal output, and choosing which dice are thrown. |
 | `src/dice3d/app/mod.rs` | egui application state and transitions: prompt and dice pool, roll queue, animation playback, history, and the dice buttons. |
 | `src/dice3d/app/event.rs` | Keyboard shortcuts for the window. |
 | `src/dice3d/app/ui.rs` | Drawing the window: prompt, tray, centred result, dice button row, and the history and theme panels. |

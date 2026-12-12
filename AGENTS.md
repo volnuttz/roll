@@ -50,7 +50,7 @@ cargo bench --bench physics
 - `docs/ARCHITECTURE.md`: crates, module boundaries and command flow.
 - `crates/roll-core/`: the dice library (parser, rolls, probability).
 - `docs/DICE-SYNTAX.md`: public dice-expression language reference.
-- `src/dice3d/`: the `--3d` window (egui app, wgpu renderer, rapier3d
+- `src/dice3d/`: the `--gui` window (egui app, wgpu renderer, rapier3d
   physics, die geometry). See the module table in `docs/ARCHITECTURE.md`.
 - `.github/workflows/quality.yml`: pull-request and main-branch validation
   (format, clippy, tests on Linux/macOS/Windows, coverage, packaging).

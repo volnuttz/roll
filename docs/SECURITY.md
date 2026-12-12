@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-Security fixes are made on the latest released version of `rollcli`. Older
-versions may be fixed at maintainer discretion.
+Security fixes are made on the latest released versions of `rollcli` and of
+the `roll-core` library. Older versions may be fixed at maintainer discretion.
 
 ## Reporting a vulnerability
 

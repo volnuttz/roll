@@ -5,38 +5,12 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
-### Removed
+## 0.6.0
 
-- Named presets: the `--save`, `--list` and `--delete` options, and reading
-  `~/.config/roll/presets.toml`. Preset names are no longer accepted by
-  `roll`, `--tui` or `--3d`.
-- The `-n` / `--times` option.
-- The `--stats` and `--json` options. `roll_stats()` remains in the library.
-
-### Changed
-
-- An invalid expression now exits with status 1.
-- **Breaking (library):** the dice library is now the separate `roll-core`
-  crate (`crates/roll-core/`), which depends only on `rand`. The `rollcli`
-  package re-exports it as `roll`, so `use roll::...` still works.
-- **Breaking (library):** `ParseError` is a struct with `kind()` (a
-  `#[non_exhaustive]` `ParseErrorKind` with the former variants) and `span()`,
-  the byte range of the input the error refers to. Upper-case letters are
-  lowercased as ASCII only.
-- **Breaking (library):** `Serialize` on the library types is behind
-  `roll-core`'s opt-in `serde` feature, which also adds `Deserialize`.
-- `roll` and `--repl` underline the part of an invalid expression that is
-  wrong.
-
-### Fixed
-
-- An expression whose total does not fit in a 64-bit integer, such as
-  `d6+9223372036854775807+1`, is rejected with an error instead of panicking
-  or wrapping around. The library reports it as
-  `ParseErrorKind::TotalOutOfRange`.
-- `roll_stats()` no longer overstates the minimum and mean when a keep rule
-  asks for more dice than were rolled (`2d6kh5` has a minimum of 2, not 5),
-  and no longer overflows for a die with `u32::MAX` sides.
+This release renames `--3d` to `--gui` and removes several options; see
+**Changed** and **Removed** before upgrading. The
+dice library is now also published on its own as
+[`roll-core`](https://crates.io/crates/roll-core) 0.1.0.
 
 ### Added
 
@@ -50,31 +24,56 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Breaking:** `--3d` is renamed `--gui` (short `-g`), pairing with
+  `--tui` / `-t`: the TUI now throws 3D dice as well, so the flag names where
+  the dice appear. `--3d` is no longer accepted.
+- `roll --tui` is now an ASCII version of the 3D dice window. It uses the same
+  physics, draws the dice as tumbling shaded ASCII polyhedra, supports the
+  keyboard and mouse, and prints every roll when it closes.
 - The TUI and the 3D window have a minimal layout: a borderless prompt, the
   tray filling the screen, the total centred below it, and one flat row of
   dice buttons. History and theme open over the tray from small icons or keys
-  (`h`/`H`, `t`/`T`), and the history is hidden by default.
+  (`h`/`H`, `t`/`T`), and the history is hidden by default. In the TUI, `t`
+  switches dark and light mode and `c`/`C` cycle the tray and dice colours.
 - Dice buttons and the `1`–`6`, `a`, `d`, `+` and `-` keys now build a roll in
   the prompt (`3d6+d20+2`) instead of rolling straight away; Space, Enter or a
-  click on the tray throws it. In the TUI, `t` switches dark and light mode and
-  `c`/`C` cycle the tray and dice colours, replacing the theme panel.
+  click on the tray throws it.
 - While the dice tumble, the total spins through possible values and lands on
   the result when they settle.
-- `roll --tui` is now an ASCII version of the 3D dice window: the same layout
-  (expression box, theme panel, tray, history, dice buttons and result), with
-  the dice thrown by the same physics and drawn as tumbling shaded ASCII
-  polyhedra. It has keyboard shortcuts and mouse support, and prints every roll
-  when it closes.
+- Totals and highlights are red instead of gold.
+- `roll` and `--repl` underline the part of an invalid expression that is
+  wrong.
+- An invalid expression now exits with status 1.
+- **Breaking (library):** the dice library is now the separate `roll-core`
+  crate (`crates/roll-core/`), which depends only on `rand`. The `rollcli`
+  package re-exports it as `roll`, so `use roll::...` still works.
+- **Breaking (library):** `ParseError` is a struct with `kind()` (a
+  `#[non_exhaustive]` `ParseErrorKind` with the former variants) and `span()`,
+  the byte range of the input the error refers to. Upper-case letters are
+  lowercased as ASCII only.
+- **Breaking (library):** `Serialize` on the library types is behind
+  `roll-core`'s opt-in `serde` feature, which also adds `Deserialize`.
 
 ### Removed
 
-- The TUI no longer shows statistics or a distribution chart, and no longer
-  has a presets sidebar or separate history and help screens. Preset names can
-  still be typed in the expression box, and `--dist`, `--stats` and the
-  probability options still work on the command line.
+- Named presets: the `--save`, `--list` and `--delete` options, and reading
+  `~/.config/roll/presets.toml`. Preset names are no longer accepted by
+  `roll`, `--tui` or `--gui`. The file is left in place, untouched.
+- The `-n` / `--times` option.
+- The `--stats` and `--json` options. `roll_stats()` remains in the library.
+- The TUI's statistics, distribution chart, presets sidebar and separate
+  history and help screens. `--dist` and the probability options still work
+  on the command line.
 
 ### Fixed
 
+- An expression whose total does not fit in a 64-bit integer, such as
+  `d6+9223372036854775807+1`, is rejected with an error instead of panicking
+  or wrapping around. The library reports it as
+  `ParseErrorKind::TotalOutOfRange`.
+- `roll_stats()` no longer overstates the minimum and mean when a keep rule
+  asks for more dice than were rolled (`2d6kh5` has a minimum of 2, not 5),
+  and no longer overflows for a die with `u32::MAX` sides.
 - The release workflow builds macOS binaries on `macos-latest`; the retired
   `macos-14` runner image stopped the v0.5.0 macOS build from starting.
 

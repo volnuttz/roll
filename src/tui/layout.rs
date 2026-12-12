@@ -1,6 +1,6 @@
 //! Screen layout, shared by drawing and mouse hit-testing.
 //!
-//! Mirrors the `--3d` window: a borderless prompt with a few small controls on
+//! Mirrors the `--gui` window: a borderless prompt with a few small controls on
 //! top, the tray filling the middle, the result centred below it, and one row
 //! of dice buttons at the bottom. The history opens over the tray.
 

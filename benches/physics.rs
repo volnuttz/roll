@@ -1,4 +1,4 @@
-//! Benchmarks for the dice throw behind `--3d` and `--tui`, which is
+//! Benchmarks for the dice throw behind `--gui` and `--tui`, which is
 //! simulated in full before the animation starts.
 //!
 //! `cargo bench --bench physics`; reports are in `target/criterion/`.

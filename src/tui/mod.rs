@@ -1,4 +1,4 @@
-//! Full-screen terminal UI (`roll --tui`): an ASCII version of the `--3d`
+//! Full-screen terminal UI (`roll --tui`): an ASCII version of the `--gui`
 //! window, with the dice thrown by the same physics and drawn as text.
 
 pub mod app;

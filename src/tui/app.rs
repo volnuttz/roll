@@ -1,7 +1,7 @@
 //! TUI state: prompt and dice pool, roll queue, throw animation, result and
 //! history.
 //!
-//! Works like the `--3d` window: every roll goes through the same
+//! Works like the `--gui` window: every roll goes through the same
 //! `roll_quiet()` and is thrown with the same physics, then drawn as ASCII.
 
 use super::ascii3d::{self, DieView};

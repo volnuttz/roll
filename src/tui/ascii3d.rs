@@ -1,7 +1,7 @@
 //! Software renderer that draws the 3D dice tray as coloured ASCII.
 //!
 //! The dice use the same models ([`DieModel`]) and recorded throws as the
-//! `--3d` window. Each terminal cell is one sample: the faces are projected
+//! `--gui` window. Each terminal cell is one sample: the faces are projected
 //! with a perspective camera looking straight down, rasterised with a depth
 //! buffer, and shaded with a character ramp plus a foreground and background
 //! colour. The number on the face that points up is printed on top.
