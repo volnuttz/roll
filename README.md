@@ -1,12 +1,76 @@
 # roll
 
-A dice roller for tabletop RPGs. Supports standard dice notation,
-advantage/disadvantage, keep-highest/lowest, exact probability computation, with
-a terminal UI and a desktop window of animated 3D dice.
+[![crates.io](https://img.shields.io/crates/v/rollcli.svg)](https://crates.io/crates/rollcli)
+[![roll-core on docs.rs](https://img.shields.io/docsrs/roll-core?label=roll-core%20docs)](https://docs.rs/roll-core)
+[![Quality](https://github.com/volnuttz/roll/actions/workflows/quality.yml/badge.svg)](https://github.com/volnuttz/roll/actions/workflows/quality.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Install the `rollcli` package; the command is `roll`.
+**Dice for tabletop RPGs, from a one-line roll in your shell to a tray of 3D
+dice on your desktop.**
+
+`roll` reads the notation you already use at the table (`2d10+4`,
+`adv d20+5`, `4d6kh3`), rolls it, and shows every die so you can see how the
+total came about. It can also tell you how likely a result is, exactly where
+the maths allows and by simulation where it does not, before you commit to
+that attack or that saving throw.
 
 ![roll --gui: a red felt tray with a d4, d6, d8, d10, d12 and d20 totalling 29 and a row of dice buttons](docs/images/3d-window.png)
+
+## Features
+
+- **Familiar dice notation:** dice groups, flat bonuses, advantage and
+  disadvantage, keep-highest and keep-lowest
+  ([full syntax](docs/DICE-SYNTAX.md)).
+- **Transparent results:** every die is printed, dropped dice included, so a
+  roll is never a black box.
+- **Probabilities:** the chance of at least, at most, exactly or within a
+  range of values, plus a histogram of the whole distribution.
+- **Four ways to play:** one-off rolls on the command line, an interactive
+  REPL, a full-screen terminal UI, and a desktop window where physically
+  simulated 3D dice tumble across a felt tray.
+- **One binary, no setup:** prebuilt for Linux, macOS and Windows; the 3D
+  window needs no extra packages and the terminal modes work over SSH.
+- **A reusable library:** the parser, roller and probability engine are a
+  separate `no_std` crate, [`roll-core`](#for-developers), that also runs in
+  WebAssembly.
+
+**Playing?** Start with [Quick start](#quick-start) and [Usage](#usage).
+**Building something?** Jump to [For developers](#for-developers).
+
+## Quick start
+
+Download a prebuilt binary from
+[GitHub Releases](https://github.com/volnuttz/roll/releases), or install it
+with Rust's package manager (the package is `rollcli`; the command is `roll`):
+
+```sh
+cargo install rollcli
+```
+
+Then roll:
+
+```console
+$ roll 2d10+4
+2d10+4 => [7, 5] (+4) = 16
+
+$ roll 4d6kh3                  # an ability score: keep the highest three
+4d6kh3 => [6, ~2~, 5, 3] = 14
+
+$ roll adv d20+5               # advantage: roll twice, keep the higher
+adv 1d20+5 => [18] vs [7] (+5) = 23
+
+$ roll 2d6 --prob-ge 7         # how likely is 7 or more?
+P(2d6 >= 7) = 58.3333% (exact)
+
+$ roll --gui                   # open the 3D dice tray
+```
+
+Each line reads as *expression => dice => total*. Dice are listed in the
+order they were rolled, one `[...]` per dice group; a bonus appears as
+`(+4)`, and dice dropped by `kh`/`kl` are written between tildes (`~2~`) and
+do not count towards the total.
+
+See [Installing](#installing) for checksums and platform requirements.
 
 ## Usage
 
@@ -88,11 +152,9 @@ roll --repl
 # > quit
 ```
 
-Every die is shown in the order it was rolled. Dice dropped by `kh`/`kl` are
-written between tildes (`~2~`) and do not count towards the total; in a
-terminal they are also dimmed and struck through, and the losing `adv`/`dis`
-roll is dimmed. Set `NO_COLOR` to turn the styling off; piped output is always
-plain text.
+In a terminal, dropped dice are also dimmed and struck through, and the
+losing `adv`/`dis` roll is dimmed. Set `NO_COLOR` to turn the styling off;
+piped output is always plain text.
 
 ### Interactive TUI
 
@@ -186,12 +248,34 @@ needed to install `roll`. It draws with the GPU through Vulkan, Metal, DirectX
 session (X11 or Wayland) when it opens; plain rolls, the REPL and the TUI keep
 working over SSH and on machines without a display.
 
-## Using roll as a library
+## Installing
 
-The dice parser, roller and probability functions are a separate crate,
-[`roll-core`](crates/roll-core/README.md). It depends only on `rand`, has no
-command-line, terminal or GPU dependencies, and works in `no_std` and
-WebAssembly:
+With Rust installed, get the package from crates.io:
+
+```
+cargo install rollcli
+```
+
+Prebuilt Linux, macOS, and Windows archives are available from the
+[GitHub Releases](https://github.com/volnuttz/roll/releases) page. Verify the
+download against the accompanying `SHA256SUMS.txt`, then place the `roll`
+binary on your `PATH`. The Linux binary needs glibc 2.31 or newer (Ubuntu
+20.04, Debian 11, Fedora 32 or later).
+
+## For developers
+
+This repository is a Cargo workspace with two crates:
+
+| Crate | Path | What it is |
+|---|---|---|
+| [`roll-core`](crates/roll-core/README.md) | `crates/roll-core/` | The dice library: parser, roller, probability and statistics. `no_std` (`core` + `alloc`), depends only on `rand` and optional `serde`. |
+| `rollcli` | repository root | The `roll` executable (CLI, REPL, TUI and 3D window) and a `roll` library that re-exports `roll-core`. |
+
+### Using roll as a library
+
+To roll dice in your own program, a bot or a web page, depend on `roll-core`.
+It has no command-line, terminal or GPU dependencies, and works in `no_std`
+and WebAssembly:
 
 ```toml
 [dependencies]
@@ -222,29 +306,40 @@ match roll_core::parse_expr("2d6+3x") {
 
 See the [roll-core README](crates/roll-core/README.md), the example in
 `crates/roll-core/examples/basic.rs` (`cargo run -p roll-core --example basic`)
-and the API documentation on docs.rs. The `rollcli` package still exposes the
-same API as `roll` (`use roll::parse_expr`), but pulls in the whole
-application; new integrations should use `roll-core`.
+and the [API documentation on docs.rs](https://docs.rs/roll-core). The
+`rollcli` package still exposes the same API as `roll` (`use roll::parse_expr`),
+but pulls in the whole application; new integrations should use `roll-core`.
 
-## Building
+### Building and testing
 
+The toolchain is pinned to the minimum supported Rust version, 1.88, in
+`rust-toolchain.toml`; rustup picks it up automatically. No system packages
+are needed, including for the 3D window, which loads X11/Wayland and GPU
+drivers at run time.
+
+```sh
+cargo build --release          # target/release/roll
+cargo run -- 2d10+4            # run from source
+cargo test                     # both crates
+cargo fmt -- --check
+cargo clippy --all-targets -- -D warnings
 ```
-cargo build --release
-```
 
-## Installing
+The first build takes a few minutes because of the GUI and physics crates.
+`AGENTS.md` and [Contributing](docs/CONTRIBUTING.md) list the remaining
+checks (`roll-core` without default features, the WebAssembly build,
+benchmarks and `cargo deny`).
 
-With Rust installed, get the package from crates.io:
+### Where things live
 
-```
-cargo install rollcli
-```
+- `crates/roll-core/src/`: parsing, rolling, exact and simulated probability.
+- `src/cli/`: flags, one-off rolls and probabilities, and the REPL.
+- `src/tui/` and `src/gui/`: the terminal UI and the 3D window, both built on
+  `src/shared/` (rolling, the dice pool, colours, die geometry and physics).
 
-Prebuilt Linux, macOS, and Windows archives are available from the
-[GitHub Releases](https://github.com/volnuttz/roll/releases) page. Verify the
-download against the accompanying `SHA256SUMS.txt`, then place the `roll`
-binary on your `PATH`. The Linux binary needs glibc 2.31 or newer (Ubuntu
-20.04, Debian 11, Fedora 32 or later).
+[Architecture](docs/ARCHITECTURE.md) explains the module boundaries and how a
+command flows through them. Contributions are welcome: read
+[Contributing](docs/CONTRIBUTING.md) before opening a pull request.
 
 ## License
 
