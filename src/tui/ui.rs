@@ -1,16 +1,19 @@
 //! Rendering: an ASCII version of the `--3d` window.
+//!
+//! Minimal on purpose: a borderless prompt, the tray, the total and one row of
+//! dice buttons. Everything else (history, theme) is a key or a small glyph.
 
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
-use ratatui::style::{Modifier, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::{Block, BorderType, Clear, Widget};
 
-use super::app::{App, Focus, Shown, ThemeRow};
+use super::app::{App, Focus, Shown};
 use super::ascii3d;
-use super::layout::{Areas, BUTTONS, hit};
+use super::layout::{Areas, BUTTONS, Button, hit};
 use super::theme::{Colors, rgb};
-use crate::dice3d::{DICE, TRAYS};
+use crate::dice3d::{Rolled, pool};
 
 pub fn draw(f: &mut Frame, app: &App, areas: &Areas) {
     let colors = app.settings.colors();
@@ -31,59 +34,44 @@ pub fn draw(f: &mut Frame, app: &App, areas: &Areas) {
         return;
     }
 
-    let hovered = |rect: Rect| app.hover.is_some_and(|(x, y)| hit(rect, x, y));
-    let cursor = input_bar(buf, app, areas, &colors, hovered(areas.roll_button));
-    theme_chip(
-        buf,
-        app,
-        areas.theme_chip,
-        &colors,
-        hovered(areas.theme_chip),
-    );
+    let cursor = prompt(buf, app, areas, &colors);
+    controls(buf, app, areas, &colors);
     tray(buf, app, areas);
-    if areas.history.is_some() {
-        history_panel(buf, app, areas, &colors);
-    }
     result_view(buf, app, areas.result, &colors);
-    for (button, rect) in BUTTONS.iter().zip(&areas.buttons) {
-        die_button(buf, app, button, *rect, &colors, hovered(*rect));
-    }
-    if app.focus == Focus::Theme {
-        theme_popup(buf, app, areas, &colors);
+    buttons(buf, app, areas, &colors);
+    if app.history_open {
+        history_panel(buf, app, areas, &colors);
     }
     if let Some(position) = cursor {
         f.set_cursor_position(position);
     }
 }
 
-// ── Top bar ───────────────────────────────────────────────────────────────────
+fn hovered(app: &App, rect: Rect) -> bool {
+    app.hover.is_some_and(|(x, y)| hit(rect, x, y))
+}
 
-/// Draws the expression box; returns where the cursor goes while typing.
-fn input_bar(
-    buf: &mut Buffer,
-    app: &App,
-    areas: &Areas,
-    colors: &Colors,
-    roll_hovered: bool,
-) -> Option<Position> {
+// ── Top row ───────────────────────────────────────────────────────────────────
+
+/// Draws `› expression`; returns where the cursor goes while typing.
+fn prompt(buf: &mut Buffer, app: &App, areas: &Areas, colors: &Colors) -> Option<Position> {
     let focused = app.focus == Focus::Input;
-    pill(
-        buf,
-        areas.input,
-        colors,
-        if focused { colors.accent } else { colors.line },
-        colors.panel,
-    );
-    let row = areas.input.y + 1;
-    buf.set_string(areas.input.x + 2, row, "roll", colors.muted());
+    let pending = app.pending();
+    let row = areas.prompt.y;
+    let caret = if focused || pending {
+        colors.accent
+    } else {
+        colors.muted
+    };
+    buf.set_string(areas.prompt.x, row, "›", Style::default().fg(caret));
 
-    let field = areas.input_text;
+    let field = areas.prompt_text;
     let room = usize::from(field.width);
     if app.input.is_empty() && !focused {
         buf.set_stringn(
             field.x,
             row,
-            "2d6+3, adv d20+5, preset…",
+            "1–6 add dice · / type an expression",
             room,
             Style::default()
                 .fg(colors.muted)
@@ -98,24 +86,33 @@ fn input_bar(
         0
     };
     let shown: String = chars.iter().skip(start).take(room).collect();
-    let mut style = Style::default()
-        .fg(colors.text)
-        .add_modifier(Modifier::BOLD);
+    // The last roll stays in the prompt, dimmed, until a new pool starts.
+    let mut style = if focused || pending {
+        Style::default()
+            .fg(colors.text)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        colors.muted()
+    };
     if focused && app.selected {
         style = style.bg(colors.panel_hi).fg(colors.accent);
     }
     buf.set_string(field.x, row, shown, style);
 
-    buf.set_string(
-        areas.roll_button.x,
-        row,
-        "Roll",
-        Style::default().fg(if roll_hovered {
-            colors.text
+    if pending && !focused {
+        let style = if hovered(app, areas.roll_hint) {
+            Style::default().fg(colors.accent)
         } else {
-            colors.muted
-        }),
-    );
+            colors.muted()
+        };
+        buf.set_stringn(
+            areas.roll_hint.x,
+            row,
+            "↵ roll",
+            usize::from(areas.roll_hint.width),
+            style,
+        );
+    }
 
     focused.then(|| {
         let offset = u16::try_from(cursor - start).unwrap_or(0);
@@ -123,38 +120,24 @@ fn input_bar(
     })
 }
 
-fn theme_chip(buf: &mut Buffer, app: &App, rect: Rect, colors: &Colors, hovered: bool) {
-    let open = app.focus == Focus::Theme;
-    pill(
-        buf,
-        rect,
-        colors,
-        if hovered || open {
-            colors.accent
+/// `≡  ● ●  ◐`: history, tray colour, dice colour, light or dark.
+fn controls(buf: &mut Buffer, app: &App, areas: &Areas, colors: &Colors) {
+    let glyph = |buf: &mut Buffer, rect: Rect, text: &str, on: bool| {
+        let fg = if on || hovered(app, rect) {
+            colors.text
         } else {
-            colors.line
-        },
-        colors.panel,
-    );
-    let row = rect.y + 1;
-    buf.set_string(
-        rect.x + 2,
-        row,
-        "●",
-        Style::default().fg(rgb(app.settings.tray_rgb())),
-    );
-    buf.set_string(
-        rect.x + 3,
-        row,
-        "●",
-        Style::default().fg(rgb(app.settings.dice_rgb())),
-    );
-    let text = if hovered || open {
-        colors.text
-    } else {
-        colors.muted
+            colors.muted
+        };
+        buf.set_string(rect.x, rect.y, text, Style::default().fg(fg));
     };
-    buf.set_string(rect.x + 5, row, "Theme", Style::default().fg(text));
+    glyph(buf, areas.history_toggle, "≡", app.history_open);
+    glyph(buf, areas.mode_toggle, "◐", false);
+    for (rect, colour) in [
+        (areas.tray_dot, app.settings.tray_rgb()),
+        (areas.dice_dot, app.settings.dice_rgb()),
+    ] {
+        buf.set_string(rect.x, rect.y, "●", Style::default().fg(rgb(colour)));
+    }
 }
 
 // ── Tray ──────────────────────────────────────────────────────────────────────
@@ -191,14 +174,17 @@ fn tray(buf: &mut Buffer, app: &App, areas: &Areas) {
         }
     }
     if views.is_empty() {
-        let text = "Pick a die below to roll";
+        let text = if app.pending() {
+            "space or click to throw"
+        } else {
+            "pick dice below, then space"
+        };
         let x = felt.x + felt.width.saturating_sub(width(text)) / 2;
         let y = felt.y + felt.height / 2;
         for (i, ch) in text.chars().enumerate() {
             let pos = (x + u16::try_from(i).unwrap_or(0), y);
             if let Some(out) = buf.cell_mut(pos) {
-                out.set_char(ch)
-                    .set_fg(ratatui::style::Color::Rgb(0xd8, 0xd0, 0xc8));
+                out.set_char(ch).set_fg(Color::Rgb(0xd8, 0xd0, 0xc8));
             }
         }
     }
@@ -207,33 +193,33 @@ fn tray(buf: &mut Buffer, app: &App, areas: &Areas) {
 // ── History ───────────────────────────────────────────────────────────────────
 
 fn history_panel(buf: &mut Buffer, app: &App, areas: &Areas, colors: &Colors) {
-    let Some(panel) = areas.history else {
-        return;
-    };
-    buf.set_string(panel.x + 1, panel.y, "HISTORY", colors.heading());
+    let entries = app.history.len();
+    let panel = areas.history_panel(entries);
+    Clear.render(panel, buf);
+    Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(colors.line))
+        .style(Style::default().bg(colors.panel).fg(colors.text))
+        .title(" history ")
+        .title_style(colors.muted())
+        .render(panel, buf);
     if app.history.is_empty() {
-        buf.set_string(panel.x + 1, panel.y + 2, "No rolls yet", colors.muted());
+        buf.set_stringn(
+            panel.x + 2,
+            panel.y + 1,
+            "No rolls yet",
+            usize::from(panel.width.saturating_sub(3)),
+            colors.muted(),
+        );
         return;
     }
-    for (i, entry) in app
-        .history
-        .iter()
-        .enumerate()
-        .take(areas.history_capacity())
-    {
-        let Some(row) = areas.history_entry(i) else {
+    for (i, entry) in app.history.iter().enumerate() {
+        let Some(row) = areas.history_entry(entries, i) else {
             break;
         };
         let selected = app.history_selected == Some(i);
-        let hovered = app.hover.is_some_and(|(x, y)| hit(row, x, y));
-        let bg = if selected || hovered {
-            colors.panel_hi
-        } else {
-            colors.panel
-        };
-        buf.set_style(row, Style::default().bg(bg));
-        if selected {
-            buf.set_string(row.x, row.y, "▌", Style::default().fg(colors.accent));
+        if selected || hovered(app, row) {
+            buf.set_style(row, Style::default().bg(colors.panel_hi));
         }
         let total = entry.total.to_string();
         let total_x = row.right().saturating_sub(1 + width(&total));
@@ -245,188 +231,213 @@ fn history_panel(buf: &mut Buffer, app: &App, areas: &Areas, colors: &Colors) {
                 .fg(colors.total)
                 .add_modifier(Modifier::BOLD),
         );
-        let room = usize::from(total_x.saturating_sub(row.x + 3));
+        let room = usize::from(total_x.saturating_sub(row.x + 2));
+        let style = if selected {
+            Style::default().fg(colors.text)
+        } else {
+            colors.muted()
+        };
         buf.set_stringn(
-            row.x + 2,
+            row.x + 1,
             row.y,
             truncate(&entry.expression, room),
             room,
-            colors.muted(),
+            style,
         );
     }
 }
 
-// ── Bottom bar ────────────────────────────────────────────────────────────────
+// ── Bottom ────────────────────────────────────────────────────────────────────
 
-fn die_button(
-    buf: &mut Buffer,
-    app: &App,
-    button: &super::layout::Button,
-    rect: Rect,
-    colors: &Colors,
-    hovered: bool,
-) {
-    pill(
-        buf,
-        rect,
-        colors,
-        if hovered { colors.accent } else { colors.line },
-        if hovered {
-            colors.panel_hi
-        } else {
-            colors.panel
-        },
-    );
-    let key = button.key.to_string();
-    centered(buf, rect, rect.y, &key, colors.muted());
-    let icon = die_icon(button.sides);
-    let ink = Style::default().fg(rgb(app.settings.dice_rgb()));
-    for (i, line) in icon.iter().enumerate() {
-        centered(
-            buf,
-            rect,
-            rect.y + 1 + u16::try_from(i).unwrap_or(0),
-            line,
-            ink,
-        );
+/// One row of buttons: `1 d4  2 d6 …  ·  a adv  d dis`. Dice in the pool and
+/// the active modifier are highlighted.
+fn buttons(buf: &mut Buffer, app: &App, areas: &Areas, colors: &Colors) {
+    let pending = app.pending();
+    let modifier = pool::modifier(&app.input);
+    for (button, rect) in BUTTONS.iter().zip(&areas.buttons) {
+        let active = pending && is_active(button, &app.input, modifier);
+        let mut x = rect.x;
+        if areas.show_keys {
+            buf.set_string(
+                x,
+                rect.y,
+                button.key.to_string(),
+                Style::default()
+                    .fg(colors.muted)
+                    .add_modifier(Modifier::DIM),
+            );
+            x += 2;
+        }
+        let mut style = Style::default().fg(if active { colors.total } else { colors.text });
+        if active {
+            style = style.add_modifier(Modifier::BOLD);
+        }
+        if hovered(app, *rect) {
+            style = style.add_modifier(Modifier::UNDERLINED);
+        }
+        buf.set_string(x, rect.y, button.label, style);
     }
-    centered(
-        buf,
-        rect,
-        rect.y + 3,
-        button.label,
-        Style::default().fg(colors.text),
-    );
+    if let Some(x) = areas.separator {
+        buf.set_string(x, areas.buttons[0].y, "·", colors.muted());
+    }
 }
 
-/// Two-line ASCII outline of a die.
-fn die_icon(sides: u32) -> [&'static str; 2] {
-    match sides {
-        4 => ["/\\", "/__\\"],
-        6 => [".--.", "|__|"],
-        8 => ["/\\", "\\/"],
-        10 => ["/|\\", "\\|/"],
-        12 => ["/^\\", "\\_/"],
-        _ => ["/\\/\\", "\\/\\/"],
+fn is_active(button: &Button, input: &str, modifier: roll::Modifier) -> bool {
+    match button.key {
+        'a' => modifier == roll::Modifier::Advantage,
+        'd' => modifier == roll::Modifier::Disadvantage,
+        _ => pool::has_die(input, button.sides),
     }
 }
 
 fn result_view(buf: &mut Buffer, app: &App, rect: Rect, colors: &Colors) {
-    let right = rect.right();
+    if let Some(value) = app.tumbling_total() {
+        let style = Style::default().fg(colors.muted);
+        let digits = value.to_string();
+        let x = rect.x + rect.width.saturating_sub(big_width(&digits)) / 2;
+        big_number(buf, x, rect.y, &digits, style);
+        return;
+    }
     match &app.shown {
-        Shown::Idle if app.animation.is_none() => {
-            let hints = [
-                "1-6 roll a die · a adv · d dis",
-                "r reroll · / type · t theme · q quit",
-            ];
-            for (i, hint) in hints.iter().enumerate() {
-                buf.set_stringn(
-                    rect.x,
-                    rect.y + 1 + u16::try_from(i).unwrap_or(0),
-                    hint,
-                    usize::from(rect.width),
-                    colors.muted(),
-                );
-            }
+        Shown::Idle => {
+            let hint = "r again · h history · t light/dark · c C colours · q quit";
+            let text = truncate(hint, usize::from(rect.width));
+            centered(buf, rect, rect.y + 1, &text, colors.muted());
         }
-        Shown::Idle => {}
         Shown::Error(message) => {
             let style = Style::default().fg(colors.bad).add_modifier(Modifier::BOLD);
-            let room = usize::from(rect.width);
-            let mut lines = wrap(message, room).into_iter();
-            for y in rect.y + 1..rect.bottom() {
+            let mut lines = wrap(message, usize::from(rect.width)).into_iter();
+            for y in rect.y..rect.bottom() {
                 let Some(line) = lines.next() else { break };
-                buf.set_stringn(rect.x, y, line, room, style);
+                centered(buf, rect, y, &line, style);
             }
         }
-        Shown::Result(rolled) => {
-            let total = rolled.roll.total.to_string();
-            let style = Style::default()
-                .fg(colors.total)
-                .add_modifier(Modifier::BOLD);
-            let mut x = rect.x;
-            for ch in total.chars() {
-                for (i, line) in big_digit(ch).iter().enumerate() {
-                    buf.set_string(x, rect.y + 1 + u16::try_from(i).unwrap_or(0), line, style);
-                }
-                x += 4;
-            }
-            let x0 = x + 1;
-            if x0 >= right {
-                return;
-            }
-            let room = usize::from(right - x0);
-            buf.set_stringn(
-                x0,
-                rect.y + 1,
-                truncate(&rolled.expression, room),
-                room,
-                colors.muted(),
-            );
+        Shown::Result(rolled) => result_block(buf, rolled, rect, colors),
+    }
+}
 
-            // Dice chips, wrapped over two rows.
-            let several = rolled.roll.attempts.len() > 1;
-            let mut pieces: Vec<(String, Style)> = Vec::new();
-            for (i, attempt) in rolled.roll.attempts.iter().enumerate() {
-                if i > 0 {
-                    pieces.push(("vs".to_string(), colors.muted()));
-                }
-                let lost = several && i != rolled.roll.chosen;
-                for die in &attempt.dice {
-                    let mut style = Style::default().bg(colors.panel_hi);
-                    style = if die.kept && !lost {
-                        style.fg(colors.text).add_modifier(Modifier::BOLD)
-                    } else {
-                        style.fg(colors.muted).add_modifier(Modifier::DIM)
-                    };
-                    if !die.kept {
-                        style = style.add_modifier(Modifier::CROSSED_OUT);
-                    }
-                    pieces.push((format!(" {} ", die.value), style));
-                }
-            }
-            if rolled.flat_bonus != 0 {
-                let sign = if rolled.flat_bonus > 0 { "+" } else { "−" };
-                pieces.push((
-                    format!("{sign} {}", rolled.flat_bonus.abs()),
-                    Style::default().fg(colors.text),
-                ));
-            }
-            let (mut cx, mut cy) = (x0, rect.y + 2);
-            for (text, style) in pieces {
-                let w = width(&text);
-                if cx > x0 && cx + w > right {
-                    cx = x0;
-                    cy += 1;
-                }
-                if cy > rect.y + 3 {
-                    buf.set_string(right.saturating_sub(1), rect.y + 3, "…", colors.muted());
-                    break;
-                }
-                buf.set_stringn(cx, cy, &text, usize::from(right.saturating_sub(cx)), style);
-                cx += w + 1;
-            }
+/// The big total with the expression, dice and notes beside it, centred.
+fn result_block(buf: &mut Buffer, rolled: &Rolled, rect: Rect, colors: &Colors) {
+    let total = rolled.roll.total.to_string();
+    let digits_w = big_width(&total);
+    let chips = chips(rolled, colors);
+    let chips_w = chips
+        .iter()
+        .map(|(t, _)| width(t) + 1)
+        .sum::<u16>()
+        .saturating_sub(1);
+    let notes = notes(rolled);
+    let side_w = width(&rolled.expression).max(chips_w).max(width(&notes));
+    let block_w = (digits_w + 3 + side_w).min(rect.width);
+    let x = rect.x + rect.width.saturating_sub(block_w) / 2;
+    big_number(
+        buf,
+        x,
+        rect.y,
+        &total,
+        Style::default()
+            .fg(colors.total)
+            .add_modifier(Modifier::BOLD),
+    );
 
-            let mut notes = Vec::new();
-            if !rolled.hidden_sides.is_empty() {
-                let sizes: Vec<String> = rolled
-                    .hidden_sides
-                    .iter()
-                    .map(|s| format!("d{s}"))
-                    .collect();
-                notes.push(format!("{} not shown in 3D", sizes.join(", ")));
-            }
-            if rolled.capped {
-                notes.push(format!(
-                    "only the first {} dice are thrown",
-                    rolled.thrown.len()
-                ));
-            }
-            if !notes.is_empty() {
-                let text = notes.join(" · ");
-                buf.set_stringn(x0, rect.y + 4, truncate(&text, room), room, colors.muted());
-            }
+    let x0 = x + digits_w + 3;
+    let right = rect.right();
+    if x0 >= right {
+        return;
+    }
+    let room = usize::from(right - x0);
+    buf.set_stringn(
+        x0,
+        rect.y,
+        truncate(&rolled.expression, room),
+        room,
+        colors.muted(),
+    );
+    let mut cx = x0;
+    for (text, style) in chips {
+        let w = width(&text);
+        if cx + w > right {
+            buf.set_string(right.saturating_sub(1), rect.y + 1, "…", colors.muted());
+            break;
         }
+        buf.set_string(cx, rect.y + 1, &text, style);
+        cx += w + 1;
+    }
+    if !notes.is_empty() {
+        buf.set_stringn(
+            x0,
+            rect.y + 2,
+            truncate(&notes, room),
+            room,
+            Style::default()
+                .fg(colors.muted)
+                .add_modifier(Modifier::DIM),
+        );
+    }
+}
+
+/// One chip per die; dropped dice and the losing attempt are dimmed.
+fn chips(rolled: &Rolled, colors: &Colors) -> Vec<(String, Style)> {
+    let several = rolled.roll.attempts.len() > 1;
+    let mut pieces: Vec<(String, Style)> = Vec::new();
+    for (i, attempt) in rolled.roll.attempts.iter().enumerate() {
+        if i > 0 {
+            pieces.push(("vs".to_string(), colors.muted()));
+        }
+        let lost = several && i != rolled.roll.chosen;
+        for die in &attempt.dice {
+            let mut style = Style::default().bg(colors.panel_hi);
+            style = if die.kept && !lost {
+                style.fg(colors.text).add_modifier(Modifier::BOLD)
+            } else {
+                style.fg(colors.muted).add_modifier(Modifier::DIM)
+            };
+            if !die.kept {
+                style = style.add_modifier(Modifier::CROSSED_OUT);
+            }
+            pieces.push((format!(" {} ", die.value), style));
+        }
+    }
+    if rolled.flat_bonus != 0 {
+        let sign = if rolled.flat_bonus > 0 { "+" } else { "−" };
+        pieces.push((
+            format!("{sign} {}", rolled.flat_bonus.abs()),
+            Style::default().fg(colors.text),
+        ));
+    }
+    pieces
+}
+
+fn notes(rolled: &Rolled) -> String {
+    let mut notes = Vec::new();
+    if !rolled.hidden_sides.is_empty() {
+        let sizes: Vec<String> = rolled
+            .hidden_sides
+            .iter()
+            .map(|s| format!("d{s}"))
+            .collect();
+        notes.push(format!("{} not shown in 3D", sizes.join(", ")));
+    }
+    if rolled.capped {
+        notes.push(format!(
+            "only the first {} dice are thrown",
+            rolled.thrown.len()
+        ));
+    }
+    notes.join(" · ")
+}
+
+fn big_width(digits: &str) -> u16 {
+    (width(digits) * 4).saturating_sub(1)
+}
+
+fn big_number(buf: &mut Buffer, x: u16, y: u16, digits: &str, style: Style) {
+    let mut x = x;
+    for ch in digits.chars() {
+        for (i, line) in big_digit(ch).iter().enumerate() {
+            buf.set_string(x, y + u16::try_from(i).unwrap_or(0), line, style);
+        }
+        x += 4;
     }
 }
 
@@ -448,121 +459,7 @@ fn big_digit(ch: char) -> [&'static str; 3] {
     }
 }
 
-// ── Theme panel ───────────────────────────────────────────────────────────────
-
-fn theme_popup(buf: &mut Buffer, app: &App, areas: &Areas, colors: &Colors) {
-    let popup = areas.theme_popup;
-    Clear.render(popup, buf);
-    Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(colors.line))
-        .style(Style::default().bg(colors.panel).fg(colors.text))
-        .title_bottom(" ↑↓ ←→ · esc ")
-        .title_style(colors.muted())
-        .render(popup, buf);
-
-    let targets = areas.theme_targets();
-    let x = popup.x + 2;
-    let heading = |row: ThemeRow| {
-        if app.theme_row == row {
-            Style::default()
-                .fg(colors.accent)
-                .add_modifier(Modifier::BOLD)
-        } else {
-            colors.heading()
-        }
-    };
-
-    buf.set_string(x, popup.y + 1, "APPEARANCE", heading(ThemeRow::Mode));
-    for (rect, label, light) in [
-        (targets.dark, "[ Dark ]", false),
-        (targets.light, "[ Light ]", true),
-    ] {
-        let style = if app.settings.light == light {
-            Style::default()
-                .fg(colors.text)
-                .bg(colors.panel_hi)
-                .add_modifier(Modifier::BOLD)
-        } else {
-            colors.muted()
-        };
-        buf.set_string(rect.x, rect.y, label, style);
-        if app.settings.light == light {
-            buf.set_string(rect.x, rect.y, "[", Style::default().fg(colors.accent));
-            buf.set_string(
-                rect.x + width(label) - 1,
-                rect.y,
-                "]",
-                Style::default().fg(colors.accent),
-            );
-        }
-    }
-
-    let swatches = |buf: &mut Buffer,
-                    y: u16,
-                    title: &str,
-                    row: ThemeRow,
-                    list: &[(&str, [u8; 3])],
-                    rects: &[Rect],
-                    chosen: usize| {
-        let name = list.get(chosen).map_or("", |c| c.0);
-        buf.set_string(x, y, title, heading(row));
-        buf.set_string(x + width(title), y, format!(" · {name}"), colors.muted());
-        for (i, (rect, (_, colour))) in rects.iter().zip(list).enumerate() {
-            if i == chosen {
-                buf.set_string(rect.x, rect.y, "[ ]", Style::default().fg(colors.accent));
-            }
-            buf.set_string(rect.x + 1, rect.y, "●", Style::default().fg(rgb(*colour)));
-        }
-    };
-    swatches(
-        buf,
-        popup.y + 4,
-        "TRAY",
-        ThemeRow::Tray,
-        &TRAYS,
-        &targets.trays,
-        app.settings.tray,
-    );
-    swatches(
-        buf,
-        popup.y + 7,
-        "DICE",
-        ThemeRow::Dice,
-        &DICE,
-        &targets.dice,
-        app.settings.dice,
-    );
-
-    let reset = if app.theme_row == ThemeRow::Reset {
-        Style::default().fg(colors.accent)
-    } else {
-        colors.muted()
-    };
-    buf.set_string(
-        targets.reset.x,
-        targets.reset.y,
-        "Reset to defaults",
-        reset.add_modifier(Modifier::UNDERLINED),
-    );
-}
-
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-/// A rounded box filled with `fill`.
-fn pill(
-    buf: &mut Buffer,
-    rect: Rect,
-    colors: &Colors,
-    border: ratatui::style::Color,
-    fill: ratatui::style::Color,
-) {
-    Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(border))
-        .style(Style::default().bg(fill).fg(colors.text))
-        .render(rect, buf);
-}
 
 fn centered(buf: &mut Buffer, rect: Rect, y: u16, text: &str, style: Style) {
     let x = rect.x + rect.width.saturating_sub(width(text)) / 2;
@@ -622,28 +519,41 @@ mod tests {
     }
 
     #[test]
-    fn empty_screen_shows_the_window_parts() {
+    fn empty_screen_is_minimal() {
         let app = app(None);
         let text = screen(&app, 120, 36);
         for part in [
-            "roll",
-            "Theme",
-            "HISTORY",
-            "Pick a die below to roll",
-            "d20",
-            "Adv",
-            "Dis",
-            "r reroll",
+            "›",
+            "≡",
+            "◐",
+            "pick dice below",
+            "1 d4",
+            "6 d20",
+            "a adv",
+            "d dis",
+            "r again",
         ] {
             assert!(text.contains(part), "missing {part}:\n{text}");
         }
-        assert!(!text.contains("Distribution"));
+        for gone in ["Theme", "HISTORY", "Roll"] {
+            assert!(!text.contains(gone), "unexpected {gone}:\n{text}");
+        }
     }
 
     #[test]
-    fn a_roll_draws_dice_the_total_and_history() {
+    fn a_pool_shows_in_the_prompt_with_a_roll_hint() {
+        let mut app = app(None);
+        app.add_die(6, 3);
+        let text = screen(&app, 120, 36);
+        assert!(text.contains("› 3d6"), "{text}");
+        assert!(text.contains("↵ roll"));
+        assert!(text.contains("space or click to throw"));
+    }
+
+    #[test]
+    fn a_roll_tumbles_then_draws_dice_and_the_total() {
         let mut app = app(Some("2d6+3"));
-        app.tray_cells = (Areas::new(Rect::new(0, 0, 120, 36)).felt.width, 31 - 3 - 2);
+        app.tray_cells = (Areas::new(Rect::new(0, 0, 120, 36)).felt.width, 28);
         app.advance();
         let flying = screen(&app, 120, 36);
         assert!(
@@ -654,7 +564,7 @@ mod tests {
         app.advance();
         let text = screen(&app, 120, 36);
         assert!(text.contains("2d6+3"), "{text}");
-        assert!(text.contains('╭'));
+        assert!(text.contains('╯') || text.contains('┴') || text.contains('╵'));
         let Shown::Result(rolled) = &app.shown else {
             panic!("no result")
         };
@@ -664,22 +574,22 @@ mod tests {
     }
 
     #[test]
-    fn theme_panel_errors_and_small_terminals_render() {
+    fn history_errors_and_small_terminals_render() {
         let mut app = app(None);
-        app.toggle_theme();
+        app.toggle_history();
+        assert!(screen(&app, 80, 24).contains("No rolls yet"));
+        app.request_roll("1d3");
+        app.advance();
         let text = screen(&app, 80, 24);
-        assert!(
-            text.contains("APPEARANCE") && text.contains("Reset to defaults"),
-            "{text}"
-        );
-        app.toggle_theme();
+        assert!(text.contains("history") && text.contains("1d3"), "{text}");
+        app.toggle_history();
         app.request_roll("2x9");
         app.advance();
-        assert!(!screen(&app, 80, 24).contains("HISTORY"));
+        assert!(!screen(&app, 80, 24).contains("history"));
         assert!(screen(&app, 40, 10).contains("bigger"));
         app.focus_input();
         app.settings.light = true;
-        let _ = screen(&app, 60, 16);
+        let _ = screen(&app, 50, 14);
     }
 
     #[test]

@@ -13,10 +13,11 @@
 mod app;
 pub(crate) mod geometry;
 pub(crate) mod physics;
+pub(crate) mod pool;
 mod render;
 
 use eframe::egui;
-use roll::{DetailedRoll, parse_expr, roll_detailed};
+use roll::{DetailedRoll, parse_expr, roll_detailed, roll_stats};
 use std::collections::HashMap;
 
 /// More dice than this make the tray unreadable.
@@ -65,6 +66,8 @@ pub struct Rolled {
     pub thrown: Vec<Thrown>,
     pub capped: bool,
     pub hidden_sides: Vec<u32>,
+    /// Lowest and highest possible totals, for the tumbling number.
+    pub range: (i64, i64),
 }
 
 /// Tray colours offered by the theme panels.
@@ -140,6 +143,7 @@ pub(crate) fn roll_quiet(
     let expr = parse_expr(resolved).map_err(|e| e.to_string())?;
     let roll = roll_detailed(&expr, rng);
     let (thrown, capped, hidden_sides) = thrown_dice(&roll);
+    let stats = roll_stats(&expr);
     Ok(Rolled {
         input: input.to_string(),
         expression: expr.to_string(),
@@ -148,6 +152,7 @@ pub(crate) fn roll_quiet(
         thrown,
         capped,
         hidden_sides,
+        range: (stats.min, stats.max),
     })
 }
 

@@ -1,4 +1,5 @@
-//! TUI state: expression box, roll queue, throw animation, result and history.
+//! TUI state: prompt and dice pool, roll queue, throw animation, result and
+//! history.
 //!
 //! Works like the `--3d` window: every roll goes through the same
 //! `roll_quiet()` and is thrown with the same physics, then drawn as ASCII.
@@ -7,8 +8,9 @@ use super::ascii3d::{self, DieView};
 use super::theme::Settings;
 use crate::dice3d::geometry::{DRAWABLE_SIDES, DieModel};
 use crate::dice3d::physics::{self, Placement, Throw};
-use crate::dice3d::{DICE, Rolled, TRAYS, roll_quiet, summary};
+use crate::dice3d::{DICE, Rolled, TRAYS, pool, roll_quiet, summary};
 use rand::rngs::StdRng;
+use roll::Modifier;
 use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
 
@@ -17,29 +19,11 @@ const MAX_HISTORY: usize = 50;
 /// Where key presses go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
-    /// Shortcuts roll dice.
+    /// Shortcuts build and throw dice.
     Tray,
     /// Typing an expression.
     Input,
-    /// The theme panel is open.
-    Theme,
 }
-
-/// Rows of the theme panel, chosen with the arrow keys.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ThemeRow {
-    Mode,
-    Tray,
-    Dice,
-    Reset,
-}
-
-const THEME_ROWS: [ThemeRow; 4] = [
-    ThemeRow::Mode,
-    ThemeRow::Tray,
-    ThemeRow::Dice,
-    ThemeRow::Reset,
-];
 
 /// A die lying on (or flying over) the tray.
 pub struct TableDie {
@@ -74,8 +58,10 @@ pub struct App {
     models: HashMap<u32, DieModel>,
     pub settings: Settings,
     pub focus: Focus,
-    pub theme_row: ThemeRow,
+    /// The prompt: a typed expression or a pool of dice built with shortcuts.
     pub input: String,
+    /// The prompt still holds the last roll, so the next die starts a new pool.
+    pub fresh: bool,
     /// Byte offset of the cursor in `input`.
     pub cursor: usize,
     /// The whole input is selected: typing replaces it.
@@ -90,6 +76,7 @@ pub struct App {
     pub shown: Shown,
     /// Newest first.
     pub history: Vec<HistoryEntry>,
+    pub history_open: bool,
     pub history_selected: Option<usize>,
     /// Size of the felt in cells, which sets the shape of the throw.
     pub tray_cells: (u16, u16),
@@ -114,8 +101,8 @@ impl App {
             models,
             settings: Settings::default(),
             focus: Focus::Tray,
-            theme_row: ThemeRow::Mode,
             input: String::new(),
+            fresh: true,
             cursor: 0,
             selected: false,
             input_history: Vec::new(),
@@ -127,6 +114,7 @@ impl App {
             table_scale: 1.0,
             shown: Shown::Idle,
             history: Vec::new(),
+            history_open: false,
             history_selected: None,
             tray_cells: (72, 20),
             hover: None,
@@ -134,8 +122,6 @@ impl App {
             should_quit: false,
         };
         if let Some(text) = initial.map(str::trim).filter(|t| !t.is_empty()) {
-            app.input = text.to_string();
-            app.cursor = app.input.len();
             app.request_roll(text);
         }
         app
@@ -143,16 +129,20 @@ impl App {
 
     // ── Rolling ──────────────────────────────────────────────────────────────
 
-    /// Queue a roll; it starts once the tray is free.
+    /// Queue a roll; it starts once the tray is free. The prompt shows it.
     pub fn request_roll(&mut self, text: &str) {
         let text = text.trim();
         if !text.is_empty() {
             self.last = Some(text.to_string());
             self.queue.push_back(text.to_string());
+            self.input = text.to_string();
+            self.cursor = self.input.len();
+            self.selected = false;
+            self.fresh = true;
         }
     }
 
-    /// Roll the expression box.
+    /// Throw what the prompt holds.
     pub fn submit_input(&mut self) {
         let text = self.input.trim().to_string();
         if text.is_empty() {
@@ -298,6 +288,17 @@ impl App {
         }
     }
 
+    /// The number to show while the dice tumble.
+    pub fn tumbling_total(&self) -> Option<i64> {
+        let anim = self.animation.as_ref()?;
+        Some(pool::tumbling_total(
+            anim.rolled.range,
+            anim.rolled.roll.total,
+            current_frame(anim),
+            anim.throw.frames.len(),
+        ))
+    }
+
     pub fn palette(&self) -> ascii3d::Palette {
         ascii3d::Palette {
             tray: self.settings.tray_rgb(),
@@ -324,40 +325,74 @@ impl App {
         was
     }
 
-    pub fn toggle_theme(&mut self) {
-        self.focus = if self.focus == Focus::Theme {
-            Focus::Tray
-        } else {
-            Focus::Theme
-        };
+    // ── Dice pool ────────────────────────────────────────────────────────────
+
+    /// The pool being built, or nothing if the prompt holds the last roll.
+    fn pool_base(&self) -> &str {
+        if self.fresh { "" } else { &self.input }
     }
 
-    // ── Theme panel ──────────────────────────────────────────────────────────
-
-    pub fn theme_move(&mut self, delta: isize) {
-        let i = THEME_ROWS
-            .iter()
-            .position(|r| *r == self.theme_row)
-            .unwrap_or(0);
-        let next = i.saturating_add_signed(delta).min(THEME_ROWS.len() - 1);
-        self.theme_row = THEME_ROWS[next];
+    fn set_pool(&mut self, text: String) {
+        self.input = text;
+        self.cursor = self.input.len();
+        self.selected = false;
+        self.fresh = false;
+        self.input_history_idx = None;
     }
 
-    /// Change the selected row: next or previous colour, or flip the mode.
-    pub fn theme_change(&mut self, delta: isize) {
-        let step =
-            |value: usize, len: usize| (value as isize + delta).rem_euclid(len as isize) as usize;
-        match self.theme_row {
-            ThemeRow::Mode => self.settings.light = !self.settings.light,
-            ThemeRow::Tray => self.settings.tray = step(self.settings.tray, TRAYS.len()),
-            ThemeRow::Dice => self.settings.dice = step(self.settings.dice, DICE.len()),
-            ThemeRow::Reset => self.settings = Settings::default(),
+    /// A pool is waiting to be thrown.
+    pub fn pending(&self) -> bool {
+        !self.fresh && !self.input.trim().is_empty()
+    }
+
+    pub fn add_die(&mut self, sides: u32, count: u32) {
+        self.set_pool(pool::add_die(self.pool_base(), sides, count));
+    }
+
+    pub fn remove_die(&mut self) {
+        self.set_pool(pool::remove_die(self.pool_base()));
+    }
+
+    pub fn toggle_modifier(&mut self, modifier: Modifier) {
+        self.set_pool(pool::toggle_modifier(self.pool_base(), modifier));
+    }
+
+    pub fn add_bonus(&mut self, delta: i64) {
+        self.set_pool(pool::add_bonus(self.pool_base(), delta));
+    }
+
+    /// Empty the prompt.
+    pub fn clear_pool(&mut self) {
+        self.clear_input();
+        self.fresh = true;
+    }
+
+    // ── Theme ────────────────────────────────────────────────────────────────
+
+    pub fn toggle_light(&mut self) {
+        self.settings.light = !self.settings.light;
+    }
+
+    pub fn next_tray(&mut self) {
+        self.settings.tray = (self.settings.tray + 1) % TRAYS.len();
+    }
+
+    pub fn next_dice(&mut self) {
+        self.settings.dice = (self.settings.dice + 1) % DICE.len();
+    }
+
+    pub fn toggle_history(&mut self) {
+        self.history_open = !self.history_open;
+        if !self.history_open {
+            self.history_selected = None;
         }
     }
 
     // ── History selection ────────────────────────────────────────────────────
 
+    /// Select the next or previous entry, opening the panel.
     pub fn history_move(&mut self, delta: isize) {
+        self.history_open = true;
         if self.history.is_empty() {
             return;
         }
@@ -370,12 +405,14 @@ impl App {
     // ── Input editing ────────────────────────────────────────────────────────
 
     pub fn insert_char(&mut self, c: char) {
+        self.fresh = false;
         self.take_selection(true);
         self.input.insert(self.cursor, c);
         self.cursor += c.len_utf8();
     }
 
     pub fn delete_char_before(&mut self) {
+        self.fresh = false;
         if self.take_selection(true) {
             return;
         }
@@ -386,6 +423,7 @@ impl App {
     }
 
     pub fn delete_char_after(&mut self) {
+        self.fresh = false;
         if self.take_selection(true) {
             return;
         }
@@ -633,23 +671,51 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn theme_rows_cycle_colours() {
+    fn shortcuts_build_a_pool_and_a_roll_starts_a_new_one() {
         let mut app = app(None);
-        app.toggle_theme();
-        assert_eq!(app.focus, Focus::Theme);
-        app.theme_change(1);
+        app.add_die(6, 1);
+        app.add_die(6, 2);
+        app.add_die(20, 1);
+        app.add_bonus(2);
+        assert_eq!(app.input, "3d6+d20+2");
+        assert!(app.pending());
+        app.remove_die();
+        assert_eq!(app.input, "3d6+2");
+        app.submit_input();
+        assert!(!app.pending());
+        assert_eq!(app.input, "3d6+2");
+        app.toggle_modifier(Modifier::Advantage);
+        assert_eq!(app.input, "adv d20");
+        app.clear_pool();
+        assert!(app.input.is_empty() && !app.pending());
+    }
+
+    #[test]
+    fn the_total_tumbles_then_lands() {
+        let mut app = app(Some("4d6"));
+        assert!(app.tumbling_total().is_none());
+        app.advance();
+        let value = app.tumbling_total().unwrap();
+        assert!((4..=24).contains(&value));
+        skip_animation(&mut app);
+        app.advance();
+        assert!(app.tumbling_total().is_none());
+    }
+
+    #[test]
+    fn theme_shortcuts_cycle_colours() {
+        let mut app = app(None);
+        app.toggle_light();
         assert!(app.settings.light);
-        app.theme_move(1);
-        app.theme_change(-1);
-        assert_eq!(app.settings.tray, TRAYS.len() - 1);
-        app.theme_move(1);
-        app.theme_change(1);
+        for _ in 0..TRAYS.len() {
+            app.next_tray();
+        }
+        assert_eq!(app.settings.tray, 0);
+        app.next_dice();
         assert_eq!(app.settings.dice, 1);
-        app.theme_move(5);
-        assert_eq!(app.theme_row, ThemeRow::Reset);
-        app.theme_change(1);
-        assert_eq!(app.settings, Settings::default());
-        app.toggle_theme();
-        assert_eq!(app.focus, Focus::Tray);
+        app.history_move(1);
+        assert!(app.history_open);
+        app.toggle_history();
+        assert!(!app.history_open && app.history_selected.is_none());
     }
 }
