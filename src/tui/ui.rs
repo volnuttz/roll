@@ -592,6 +592,140 @@ mod tests {
         let _ = screen(&app, 50, 14);
     }
 
+    // ── Snapshots ────────────────────────────────────────────────────────────
+    //
+    // Whole screens compared with the files in `src/tui/snapshots/`. After an
+    // intended change, review and accept the new screens with `cargo insta
+    // review`, or `INSTA_UPDATE=always cargo test` without cargo-insta.
+    //
+    // Physics can differ in the last bits between platforms, so no snapshot
+    // depends on a throw: results use dice without a 3D model, and the tray
+    // snapshot places its dice by hand.
+
+    const W: u16 = 80;
+    const H: u16 = 24;
+
+    #[test]
+    fn snapshot_empty() {
+        insta::assert_snapshot!(screen(&app(None), W, H));
+    }
+
+    #[test]
+    fn snapshot_pool_with_advantage_and_bonus() {
+        let mut app = app(None);
+        app.add_die(20, 1);
+        app.toggle_modifier(roll::Modifier::Advantage);
+        app.add_bonus(5);
+        insta::assert_snapshot!(screen(&app, W, H));
+    }
+
+    /// d3 and d100 have no 3D model, so the result shows without a throw.
+    fn rolled_without_a_throw(input: &str) -> App {
+        let mut app = app(Some(input));
+        app.advance();
+        assert!(app.animation.is_none(), "{input} was thrown");
+        app
+    }
+
+    #[test]
+    fn snapshot_result() {
+        insta::assert_snapshot!(screen(&rolled_without_a_throw("3d3+1d100kh1-2"), W, H));
+    }
+
+    #[test]
+    fn snapshot_advantage_result() {
+        insta::assert_snapshot!(screen(&rolled_without_a_throw("adv 1d100+5"), W, H));
+    }
+
+    #[test]
+    fn snapshot_error() {
+        let mut app = app(Some("2d6+x"));
+        app.advance();
+        insta::assert_snapshot!(screen(&app, W, H));
+    }
+
+    #[test]
+    fn snapshot_history() {
+        let mut app = app(None);
+        for input in ["1d3", "2d100", "dis d3+1"] {
+            app.request_roll(input);
+            app.advance();
+        }
+        app.toggle_history();
+        insta::assert_snapshot!(screen(&app, W, H));
+    }
+
+    #[test]
+    fn snapshot_editing_the_prompt() {
+        let mut app = app(None);
+        app.focus_input();
+        insta::assert_snapshot!(screen(&app, W, H));
+    }
+
+    #[test]
+    fn snapshot_too_small() {
+        insta::assert_snapshot!(screen(&app(None), 40, 10));
+    }
+
+    /// A d6 and a d20 placed by hand on the tray, showing `values`.
+    fn tray_app(nudge: f32) -> App {
+        use crate::dice3d::geometry::DieModel;
+        use crate::dice3d::physics::Placement;
+        use crate::tui::app::TableDie;
+        use rapier3d::glamx::{Quat, Vec3};
+
+        let mut app = app(None);
+        let felt = Areas::new(Rect::new(0, 0, W, H)).felt;
+        app.tray_cells = (felt.width, felt.height);
+        let dice = [
+            (
+                6,
+                4,
+                Vec3::new(-0.9, 0.1, 0.4),
+                Quat::from_rotation_z(0.35) * Quat::from_rotation_x(0.2),
+            ),
+            (
+                20,
+                17,
+                Vec3::new(0.8, -0.1, 0.5),
+                Quat::from_rotation_y(0.5) * Quat::from_rotation_z(-0.3),
+            ),
+        ];
+        app.table = dice
+            .into_iter()
+            .map(|(sides, value, position, rotation)| {
+                let model = DieModel::new(sides).expect("drawable");
+                let position = position + Vec3::splat(nudge);
+                let rotation = (rotation * Quat::from_rotation_x(nudge)).normalize();
+                let (top, _) = model.top_owner(rotation.inverse() * Vec3::Z);
+                let die = TableDie {
+                    sides,
+                    values: model.steered_values(top, value),
+                    counts: true,
+                };
+                (die, Placement { position, rotation })
+            })
+            .collect();
+        app.table_scale = 0.8;
+        app
+    }
+
+    #[test]
+    fn snapshot_tray_with_dice() {
+        insta::assert_snapshot!(screen(&tray_app(0.0), W, H));
+    }
+
+    /// Guards the tray snapshot against platform differences in the last
+    /// bits of `sin`, `cos` and `tan`: nudges far larger than those must not
+    /// change a single cell.
+    #[test]
+    fn tray_snapshot_is_stable_under_tiny_nudges() {
+        let base = screen(&tray_app(0.0), W, H);
+        for nudge in [-1e-5, 1e-5] {
+            assert_eq!(screen(&tray_app(nudge), W, H), base, "nudge {nudge}");
+        }
+    }
+
     #[test]
     fn truncate_and_wrap() {
         assert_eq!(truncate("abcdef", 4), "abc…");

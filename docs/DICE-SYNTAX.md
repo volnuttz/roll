@@ -67,3 +67,5 @@ The following are invalid and result in a parse error:
 - A malformed keep suffix, such as `4d6kh` or `4d6klmany`.
 - A modifier without a following dice expression, such as `adv`.
 - Unrecognised tokens, such as `2x6`.
+- Expressions whose smallest or largest total does not fit in a signed 64-bit
+  integer, such as `d6+9223372036854775807+1`.

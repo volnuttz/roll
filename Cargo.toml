@@ -33,7 +33,15 @@ rapier3d = "0.32"
 ab_glyph = "0.2"
 
 [dev-dependencies]
+# Benchmarks (benches/), without plots or rayon.
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+# TUI screen snapshots (src/tui/snapshots/).
+insta = { version = "1.49", default-features = false }
 rand = { version = "0.9", features = ["small_rng"] }
+
+[[bench]]
+name = "physics"
+harness = false
 
 [lints]
 workspace = true

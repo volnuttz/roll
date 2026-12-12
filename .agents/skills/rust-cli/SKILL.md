@@ -29,13 +29,15 @@ window work.
 
 5. Smoke-test a changed command with `cargo run -- <expression>` when it is
    safe and non-interactive. Do not attempt a full TUI smoke test in a
-   non-interactive terminal.
+   non-interactive terminal. TUI screen changes update the snapshots in
+   `src/tui/snapshots/`: run `INSTA_UPDATE=always cargo test`, then review
+   the `.snap` diff.
 6. For `--3d` changes on a headless Linux machine, run the window under a
    virtual display and capture it, for example
    `Xvfb :99 & DISPLAY=:99 cargo run -- --3d d20` then
    `DISPLAY=:99 import -window root shot.png` (ImageMagick). `xdotool` can click
    buttons. Software rendering is slow to start; wait a few seconds.
-   For automated coverage, the tests in `src/dice3d/app.rs` build the app
+   For automated coverage, the tests in `src/dice3d/app/tests.rs` build the app
    with `DiceApp::with_atlas` (no GPU) and drive `DiceApp::ui` through a
    headless `egui::Context`. Extend those tests for new UI behaviour.
 

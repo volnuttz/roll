@@ -1,0 +1,10 @@
+---
+source: src/tui/ui.rs
+expression: "screen(&app(None), 40, 10)"
+---
+                                        
+                                        
+                                        
+                                        
+                                        
+   Make the terminal a little bigger

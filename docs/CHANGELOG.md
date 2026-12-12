@@ -28,6 +28,16 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `roll` and `--repl` underline the part of an invalid expression that is
   wrong.
 
+### Fixed
+
+- An expression whose total does not fit in a 64-bit integer, such as
+  `d6+9223372036854775807+1`, is rejected with an error instead of panicking
+  or wrapping around. The library reports it as
+  `ParseErrorKind::TotalOutOfRange`.
+- `roll_stats()` no longer overstates the minimum and mean when a keep rule
+  asks for more dice than were rolled (`2d6kh5` has a minimum of 2, not 5),
+  and no longer overflows for a die with `u32::MAX` sides.
+
 ### Added
 
 - `roll-core`, the dice library on its own: `no_std` (with `alloc`) without
