@@ -5,6 +5,11 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Removed
+
+- The `--save`, `--list` and `--delete` preset-management options. Presets in
+  `~/.config/roll/presets.toml` still resolve by name; edit that file by hand.
+
 ### Added
 
 - `roll-dice`, a second executable that opens the 3D dice window directly, for

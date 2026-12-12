@@ -15,9 +15,6 @@ roll <expression> [options]
 roll --tui [expression]
 roll --3d [expression]
 roll --repl
-roll --save <name> <expression>
-roll --list
-roll --delete <name>
 roll --version
 ```
 
@@ -129,22 +126,17 @@ roll --repl
 
 ### Named presets
 
-Save frequently-used expressions as named presets stored in
-`~/.config/roll/presets.toml`:
+Frequently-used expressions can be kept as named presets in
+`~/.config/roll/presets.toml`, a file you edit by hand:
+
+```toml
+[presets]
+attack = "adv d20+7"
+```
 
 ```
-roll --save attack "adv d20+7"
-# Saved preset 'attack' = 'adv d20+7'.
-
-roll --list
-# Saved presets:
-#   attack = adv d20+7
-
 roll attack
 # adv 1d20+7 => [17] vs [9] (+7) = 24
-
-roll --delete attack
-# Deleted preset 'attack'.
 ```
 
 Preset names are resolved case-insensitively before the input is parsed as a

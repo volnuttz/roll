@@ -1,5 +1,5 @@
 use clap::Parser;
-use roll::presets::{load as load_presets, save as save_presets};
+use roll::presets::load as load_presets;
 use roll::{
     ProbabilityQuery, compute_distribution, dice3d, estimate_query_probability,
     exact_query_probability, parse_expr, render_distribution, roll_stats, roll_verbose, tui,
@@ -53,18 +53,6 @@ struct Cli {
     #[arg(long)]
     repl: bool,
 
-    /// Save the expression as a named preset
-    #[arg(long, value_name = "NAME")]
-    save: Option<String>,
-
-    /// Delete a named preset
-    #[arg(long, value_name = "NAME")]
-    delete: Option<String>,
-
-    /// List all saved presets
-    #[arg(long)]
-    list: bool,
-
     /// Launch interactive TUI mode
     #[arg(long, short = 't')]
     tui: bool,
@@ -74,7 +62,7 @@ struct Cli {
         long = "3d",
         conflicts_with_all = [
             "dist", "prob_ge", "prob_eq", "prob_le", "prob_range", "times",
-            "stats", "json", "repl", "save", "delete", "list", "tui",
+            "stats", "json", "repl", "tui",
         ]
     )]
     three_d: bool,
@@ -294,38 +282,6 @@ fn main() {
                 .map(|(min, max)| ProbabilityQuery::InclusiveRange(min, max))
         });
 
-    // -- Preset management (no expression needed) --
-
-    if cli.list {
-        let presets = load_presets();
-        if presets.presets.is_empty() {
-            println!("No presets saved.");
-        } else {
-            println!("Saved presets:");
-            let mut sorted: Vec<_> = presets.presets.iter().collect();
-            sorted.sort_by_key(|(k, _)| k.as_str());
-            for (name, expr) in sorted {
-                println!("  {name} = {expr}");
-            }
-        }
-        return;
-    }
-
-    if let Some(ref name) = cli.delete {
-        let mut presets = load_presets();
-        if presets.presets.remove(name).is_some() {
-            if let Err(e) = save_presets(&presets) {
-                eprintln!("Error saving presets: {e}");
-                std::process::exit(1);
-            }
-            println!("Deleted preset '{name}'.");
-        } else {
-            eprintln!("No preset named '{name}'.");
-            std::process::exit(1);
-        }
-        return;
-    }
-
     // -- REPL mode --
 
     if cli.repl {
@@ -354,27 +310,6 @@ fn main() {
 
     if cli.three_d {
         run_3d(&input);
-        return;
-    }
-
-    // -- Save preset --
-
-    if let Some(ref name) = cli.save {
-        if input.is_empty() {
-            eprintln!("Provide a dice expression to save.");
-            std::process::exit(1);
-        }
-        if let Err(e) = parse_expr(&input) {
-            eprintln!("Error: {e}");
-            std::process::exit(1);
-        }
-        let mut presets = load_presets();
-        presets.presets.insert(name.clone(), input.clone());
-        if let Err(e) = save_presets(&presets) {
-            eprintln!("Error saving presets: {e}");
-            std::process::exit(1);
-        }
-        println!("Saved preset '{name}' = '{input}'.");
         return;
     }
 

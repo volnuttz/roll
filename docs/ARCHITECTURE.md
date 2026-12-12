@@ -12,7 +12,7 @@ desktop app.
 | `src/lib.rs` | Dice-expression parsing, random rolling, analytical statistics, exact and simulated probability, distribution rendering, and unit tests. |
 | `src/main.rs` | The `roll` executable: Clap argument parsing, command routing, and REPL. |
 | `src/bin/roll-dice.rs` | The `roll-dice` executable: opens the 3D window; a GUI program on Windows, so no console opens. |
-| `src/presets.rs` | Named-preset persistence. |
+| `src/presets.rs` | Reading named presets. |
 | `src/tui/mod.rs` | Terminal setup/teardown (raw mode, mouse capture) and the TUI event loop. |
 | `src/tui/app.rs` | TUI state: prompt and dice pool, roll queue, throw animation, tumbling total, result, history, and theme choices. |
 | `src/tui/event.rs` | Keyboard and mouse handling and state transitions. |
@@ -39,7 +39,7 @@ macOS and Linux launcher files (see `docs/RELEASING.md`).
 CLI arguments
   -> preset resolution (when applicable)
   -> parse_expr()
-  -> normal roll | probability | distribution | REPL | preset management | TUI | 3D window
+  -> normal roll | probability | distribution | REPL | TUI | 3D window
 ```
 
 Normal rolls use `roll_verbose()` for output or `roll_value()` where only a
@@ -94,8 +94,8 @@ face's number. Rolls are printed to the terminal after the TUI closes.
 
 Named presets are stored outside the repository in
 `~/.config/roll/presets.toml`. Application code must treat that file as user
-data: it may not exist, may be malformed, and must not be overwritten except
-through explicit preset-management commands.
+data: it may not exist or may be malformed. `roll` only reads it and never
+writes it.
 
 ## Change boundaries
 
