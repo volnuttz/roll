@@ -69,8 +69,8 @@ pub struct GlyphAtlas {
 }
 
 impl GlyphAtlas {
-    pub fn new(font_bytes: &[u8]) -> Result<Self, String> {
-        let font = FontRef::try_from_slice(font_bytes).map_err(|e| e.to_string())?;
+    pub fn new(font_bytes: &[u8]) -> Result<Self, ab_glyph::InvalidFont> {
+        let font = FontRef::try_from_slice(font_bytes)?;
         let texts = all_label_texts();
         let rows = texts.len().div_ceil(ATLAS_COLS);
         let (width, height) = (ATLAS_COLS * CELL, rows.next_power_of_two() * CELL);

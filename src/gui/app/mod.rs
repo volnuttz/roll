@@ -13,6 +13,7 @@ mod tests;
 mod theme;
 mod ui;
 
+use super::StartError;
 use super::render::{self, GlyphAtlas, Palette};
 use crate::shared::palette::ink_for;
 use crate::shared::pool;
@@ -80,11 +81,14 @@ pub struct DiceApp {
 }
 
 impl DiceApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, initial: Option<String>) -> Result<Self, String> {
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        initial: Option<String>,
+    ) -> Result<Self, StartError> {
         let render_state = cc
             .wgpu_render_state
             .as_ref()
-            .ok_or("the window has no wgpu renderer")?;
+            .ok_or(StartError::NoRenderer)?;
         let atlas = default_atlas()?;
         render::install(render_state, &atlas);
         let settings = cc
@@ -191,7 +195,7 @@ impl DiceApp {
             return;
         };
         match roll_input(&text, &mut self.rng) {
-            Err(message) => self.shown = Shown::Error(message),
+            Err(error) => self.shown = Shown::Error(error.to_string()),
             Ok(rolled) if rolled.thrown.is_empty() => {
                 self.table.clear();
                 self.finish(rolled);
@@ -326,11 +330,11 @@ fn current_frame(anim: &Animation) -> usize {
 }
 
 /// Rasterize die labels with egui's bundled proportional font.
-fn default_atlas() -> Result<GlyphAtlas, String> {
+fn default_atlas() -> Result<GlyphAtlas, StartError> {
     let fonts = egui::FontDefinitions::default();
     let font = fonts
         .font_data
         .get("Ubuntu-Light")
-        .ok_or("the default font is missing")?;
-    GlyphAtlas::new(&font.font)
+        .ok_or(StartError::MissingFont)?;
+    GlyphAtlas::new(&font.font).map_err(StartError::InvalidFont)
 }

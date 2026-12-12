@@ -14,9 +14,44 @@ mod app;
 mod render;
 
 use eframe::egui;
+use std::fmt;
+
+/// Why the window could not set itself up once it opened.
+#[derive(Debug)]
+pub enum StartError {
+    /// eframe started without the wgpu renderer the tray is drawn with.
+    NoRenderer,
+    /// egui's bundled font, used for the numbers on the dice, is missing.
+    MissingFont,
+    /// egui's bundled font could not be read.
+    InvalidFont(ab_glyph::InvalidFont),
+}
+
+impl fmt::Display for StartError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoRenderer => f.write_str("the window has no wgpu renderer"),
+            Self::MissingFont => f.write_str("the default font is missing"),
+            Self::InvalidFont(_) => f.write_str("the default font cannot be read"),
+        }
+    }
+}
+
+impl std::error::Error for StartError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::InvalidFont(error) => Some(error),
+            Self::NoRenderer | Self::MissingFont => None,
+        }
+    }
+}
 
 /// Open the dice window. `initial` is rolled as soon as the window is ready.
-pub fn run(initial: Option<String>) -> Result<(), String> {
+///
+/// # Errors
+///
+/// When the window cannot open, or a [`StartError`] once it has.
+pub fn run(initial: Option<String>) -> Result<(), eframe::Error> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("roll — 3D dice")
@@ -35,5 +70,4 @@ pub fn run(initial: Option<String>) -> Result<(), String> {
             Ok(Box::new(app))
         }),
     )
-    .map_err(|e| e.to_string())
 }

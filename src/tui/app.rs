@@ -194,7 +194,7 @@ impl App {
             return;
         };
         match roll_quiet(&text, &mut self.rng) {
-            Err(message) => self.shown = Shown::Error(message),
+            Err(error) => self.shown = Shown::Error(error.to_string()),
             Ok(rolled) => {
                 self.log.push(summary(&rolled));
                 if rolled.thrown.is_empty() {

@@ -5,7 +5,7 @@
 //! the physics only decides how they tumble.
 
 use crate::shared::sim::geometry;
-use roll::{DetailedRoll, parse_expr, roll_detailed, roll_stats};
+use roll::{DetailedRoll, ParseError, parse_expr, roll_detailed, roll_stats};
 use std::fmt::Write as _;
 
 /// More dice than this make the tray unreadable.
@@ -35,7 +35,11 @@ pub struct Rolled {
 }
 
 /// Parse, roll, and print the result to the terminal.
-pub fn roll_input(input: &str, rng: &mut impl rand::Rng) -> Result<Rolled, String> {
+///
+/// # Errors
+///
+/// The [`ParseError`] if `input` is not a dice expression.
+pub fn roll_input(input: &str, rng: &mut impl rand::Rng) -> Result<Rolled, ParseError> {
     let rolled = roll_quiet(input, rng)?;
     println!("{}", summary(&rolled));
     Ok(rolled)
@@ -52,9 +56,13 @@ pub(crate) fn summary(rolled: &Rolled) -> String {
 }
 
 /// Like [`roll_input`], without printing: for the full-screen TUI.
-pub(crate) fn roll_quiet(input: &str, rng: &mut impl rand::Rng) -> Result<Rolled, String> {
+///
+/// # Errors
+///
+/// The [`ParseError`] if `input` is not a dice expression.
+pub(crate) fn roll_quiet(input: &str, rng: &mut impl rand::Rng) -> Result<Rolled, ParseError> {
     let input = input.trim();
-    let expr = parse_expr(input).map_err(|e| e.to_string())?;
+    let expr = parse_expr(input)?;
     let roll = roll_detailed(&expr, rng);
     let (thrown, capped, hidden_sides) = thrown_dice(&roll);
     let stats = roll_stats(&expr);
