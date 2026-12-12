@@ -9,7 +9,7 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Named presets: the `--save`, `--list` and `--delete` options, and reading
   `~/.config/roll/presets.toml`. Preset names are no longer accepted by
-  `roll`, `--tui`, `--3d` or `roll-dice`.
+  `roll`, `--tui` or `--3d`.
 - The `-n` / `--times` option.
 - The `--stats` and `--json` options. `roll_stats()` remains in the library.
 
@@ -37,11 +37,6 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `roll()`, which parses and rolls an expression in one call; `FromStr` for
   `DiceExpr`; and `DiceExpr` methods `roll`, `roll_total`, `stats`,
   `exact_probability`, `estimate_probability` and `distribution`.
-- `roll-dice`, a second executable that opens the 3D dice window directly, for
-  desktop launchers. On Windows it has the app icon and opens without a
-  console. Releases add a macOS **Roll Dice.app** in a `.dmg`, and Linux
-  archives include a desktop entry and icon.
-- The 3D window has an app icon (a d20 on the crimson tray).
 
 ### Changed
 

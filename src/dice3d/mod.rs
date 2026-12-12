@@ -16,27 +16,18 @@ pub(crate) mod physics;
 pub(crate) mod pool;
 mod render;
 
-use crate::{DetailedRoll, parse_expr, roll_detailed, roll_stats};
 use eframe::egui;
-
-/// The application icon, drawn by `packaging/make-icons.py`.
-const ICON_PNG: &[u8] = include_bytes!("../../packaging/roll-dice.png");
+use roll::{DetailedRoll, parse_expr, roll_detailed, roll_stats};
 
 /// More dice than this make the tray unreadable.
 const MAX_THROWN_DICE: usize = 30;
 
 /// Open the dice window. `initial` is rolled as soon as the window is ready.
 pub fn run(initial: Option<String>) -> Result<(), String> {
-    let mut viewport = egui::ViewportBuilder::default()
-        .with_title("roll — 3D dice")
-        .with_app_id("roll-dice");
-    // The window and taskbar icon; packaged apps also carry it in their
-    // bundle, executable or desktop entry.
-    if let Ok(icon) = eframe::icon_data::from_png_bytes(ICON_PNG) {
-        viewport = viewport.with_icon(icon);
-    }
     let options = eframe::NativeOptions {
-        viewport: viewport
+        viewport: egui::ViewportBuilder::default()
+            .with_title("roll — 3D dice")
+            .with_app_id("roll")
             .with_inner_size([960.0, 640.0])
             .with_min_inner_size([560.0, 480.0]),
         depth_buffer: 24,
@@ -259,12 +250,6 @@ mod tests {
         assert_eq!(text.matches(" vs ").count(), 1);
         assert_eq!(text.matches('(').count(), 3); // one dropped die per attempt + bonus
         assert!(text.ends_with("(+2)"));
-    }
-
-    #[test]
-    fn icon_is_a_valid_png() {
-        let icon = eframe::icon_data::from_png_bytes(ICON_PNG).unwrap();
-        assert_eq!((icon.width, icon.height), (512, 512));
     }
 
     #[test]

@@ -5,9 +5,9 @@ The repository is a Cargo workspace with two published packages:
 - `roll-core` (`crates/roll-core/`): the dice library. `no_std` with `alloc`,
   depending only on `rand` (plus optional `serde`), so other projects,
   embedded targets and WebAssembly can use it.
-- `rollcli` (the repository root): the `roll` command-line binary, the
-  `roll-dice` desktop app, and the TUI and 3D window they share. Its library,
-  also named `roll`, re-exports `roll-core` so `use roll::...` keeps working.
+- `rollcli` (the repository root): the `roll` executable with its
+  command line, TUI and 3D window. Its library, also named `roll`,
+  re-exports `roll-core` so `use roll::...` keeps working.
 
 ## Module map
 
@@ -15,9 +15,8 @@ The repository is a Cargo workspace with two published packages:
 | --- | --- |
 | `crates/roll-core/src/lib.rs` | Dice-expression parsing with error spans, random rolling, analytical statistics, exact and simulated probability, distribution rendering, and unit tests. |
 | `crates/roll-core/examples/basic.rs` | Using `roll-core` on its own. |
-| `src/lib.rs` | Re-exports `roll-core` and declares the shared front-end modules. |
+| `src/lib.rs` | Re-exports `roll-core`. |
 | `src/main.rs` | The `roll` executable: Clap argument parsing, command routing, REPL, and parse errors underlined from their span. |
-| `src/bin/roll-dice.rs` | The `roll-dice` executable: opens the 3D window; a GUI program on Windows, so no console opens. |
 | `src/tui/mod.rs` | Terminal setup/teardown (raw mode, mouse capture) and the TUI event loop. |
 | `src/tui/app.rs` | TUI state: prompt and dice pool, roll queue, throw animation, tumbling total, result, history, and theme choices. |
 | `src/tui/event.rs` | Keyboard and mouse handling and state transitions. |
@@ -33,8 +32,8 @@ The repository is a Cargo workspace with two published packages:
 | `src/dice3d/render.rs` | wgpu pipelines inside egui's render pass, glyph atlas for die numbers, and per-frame scene building. |
 | `src/dice3d/shader.wgsl` | Shaders for the felt, contact shadows, dice bodies, and numbers. |
 
-The TUI and the 3D window are library modules so both executables
-share them. They are `#[doc(hidden)]` and not part of the stable library API.
+The TUI and the 3D window are modules of the `roll` executable, not of the
+library.
 
 ## roll-core boundaries
 

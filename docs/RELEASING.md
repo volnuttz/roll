@@ -72,48 +72,20 @@ workflow can use a repository environment and trusted publishing.
 7. Watch the **Release binaries** GitHub Actions workflow. It validates the
    tag/version match, tests the package, then builds native archives for:
 
-   | Platform | Asset | Contents |
-   | --- | --- | --- |
-   | Linux x86_64 | `roll-v<VERSION>-x86_64-unknown-linux-gnu.tar.gz` | `roll`, `roll-dice`, `roll-dice.desktop`, `roll-dice.png` |
-   | macOS Apple Silicon | `roll-v<VERSION>-aarch64-apple-darwin.tar.gz` | `roll`, `roll-dice` |
-   | macOS Apple Silicon | `roll-v<VERSION>-aarch64-apple-darwin.dmg` | `Roll Dice.app` and an Applications link |
-   | Windows x86_64 | `roll-v<VERSION>-x86_64-pc-windows-msvc.zip` | `roll.exe`, `roll-dice.exe` |
+   | Platform | Archive |
+   | --- | --- |
+   | Linux x86_64 | `roll-v<VERSION>-x86_64-unknown-linux-gnu.tar.gz` |
+   | macOS Apple Silicon | `roll-v<VERSION>-aarch64-apple-darwin.tar.gz` |
+   | Windows x86_64 | `roll-v<VERSION>-x86_64-pc-windows-msvc.zip` |
 
-8. Confirm the generated GitHub Release has those four assets and
+8. Confirm the generated GitHub Release has those three archives and
    `SHA256SUMS.txt`. Download the assets, verify archive contents and checksums,
    and run the appropriate binary before announcing the release. Every archive
    includes the 3D window; the workflow only smoke-tests headless commands, so
-   also open `roll --3d d20` on a desktop and click a die button, and launch
-   the desktop app on each platform: `roll-dice.exe` from Explorer (icon shown,
-   no console window), **Roll Dice.app** from the `.dmg`, and the Linux desktop
-   entry installed as the README describes.
+   also open `roll --3d d20` on a desktop and click a die button.
 
 Never move, delete, or recreate a published release tag. Re-run the workflow
 for the same tag when repairing a release-only failure.
-
-## Desktop app packaging
-
-The `roll-dice` executable is the 3D window for desktop launchers. Its
-packaging files live in `packaging/`:
-
-- `roll-dice.png`, `roll-dice.ico` and `roll-dice.icns` are drawn by
-  `packaging/make-icons.py` (needs Pillow). Edit the script and re-run it to
-  change the icon; the PNG is also embedded in the window.
-- `build.rs` embeds `roll-dice.ico` and the version in both Windows
-  executables through `winresource`. Building on Windows needs the Windows SDK
-  resource compiler, which the GitHub runners have; without it the build only
-  warns and the executables have no icon.
-- `Info.plist` describes **Roll Dice.app**; the workflow fills in the version,
-  signs the bundle ad hoc, and packs it into a `.dmg` with `hdiutil`.
-- `roll-dice.desktop` is the Linux desktop entry. Its `StartupWMClass` matches
-  the window's app id, `roll-dice`.
-
-Releases are not code-signed. Windows SmartScreen may warn on first launch,
-and macOS Gatekeeper blocks the app until the user allows it in **System
-Settings → Privacy & Security**. Signing with a Windows code-signing
-certificate, and an Apple Developer ID with notarization, would remove those
-prompts; both need paid accounts and secrets in a protected release
-environment.
 
 ## Failure handling
 

@@ -239,32 +239,6 @@ Prebuilt Linux, macOS, and Windows archives are available from the
 download against the accompanying `SHA256SUMS.txt`, then place the `roll`
 binary on your `PATH`.
 
-### Desktop app
-
-Every install also includes `roll-dice`, which opens the 3D dice window on its
-own, for launching from the desktop instead of a terminal. `roll-dice` with an
-expression, such as `roll-dice 2d6+3`, rolls it when the window opens, like
-`roll --3d 2d6+3`.
-
-- **Windows:** `roll-dice.exe` in the release zip has the app icon and opens
-  without a console window. Pin it to Start or the taskbar, or create a
-  shortcut to it.
-- **macOS:** open the `.dmg` from the release and drag **Roll Dice** to
-  Applications. The app is not notarized, so the first time macOS refuses to
-  open it: go to **System Settings → Privacy & Security** and click **Open
-  Anyway** (or run `xattr -dr com.apple.quarantine "/Applications/Roll Dice.app"`).
-- **Linux:** the release archive includes `roll-dice.desktop` and
-  `roll-dice.png`. To add **Roll Dice** to your applications menu:
-
-  ```sh
-  install -Dm755 roll roll-dice -t ~/.local/bin
-  install -Dm644 roll-dice.desktop -t ~/.local/share/applications
-  install -Dm644 roll-dice.png ~/.local/share/icons/hicolor/512x512/apps/roll-dice.png
-  ```
-
-  `~/.local/bin` must be on your `PATH`. After `cargo install rollcli`, copy
-  the two files from the repository's `packaging/` directory the same way.
-
 ## License
 
 MIT. The `roll` binary also embeds egui's default fonts (Ubuntu Light, Hack and

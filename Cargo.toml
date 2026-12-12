@@ -7,19 +7,13 @@ description = "A dice roller for tabletop RPGs: command line, terminal UI and a 
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
-exclude = ["docs/images/", "packaging/roll-dice.icns", "crates/"]
-default-run = "roll"
+exclude = ["docs/images/", "crates/"]
 keywords = ["dice", "rpg", "ttrpg", "roller", "cli"]
 categories = ["command-line-utilities", "games", "gui"]
 
 [[bin]]
 name = "roll"
 path = "src/main.rs"
-
-# Opens the 3D dice window without a terminal: for desktop launchers.
-[[bin]]
-name = "roll-dice"
-path = "src/bin/roll-dice.rs"
 
 [lib]
 name = "roll"
@@ -37,10 +31,6 @@ egui-wgpu = "0.33"
 bytemuck = { version = "1", features = ["derive"] }
 rapier3d = "0.32"
 ab_glyph = "0.2"
-
-# Embeds the icon and version details in the Windows executables.
-[target.'cfg(windows)'.build-dependencies]
-winresource = "0.1"
 
 [dev-dependencies]
 rand = { version = "0.9", features = ["small_rng"] }
