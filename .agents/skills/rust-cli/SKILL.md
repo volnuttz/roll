@@ -29,7 +29,9 @@ window work.
 
 5. Smoke-test a changed command with `cargo run -- <expression>` when it is
    safe and non-interactive. Do not attempt a full TUI smoke test in a
-   non-interactive terminal.
+   non-interactive terminal. TUI screen changes update the snapshots in
+   `src/tui/snapshots/`: run `INSTA_UPDATE=always cargo test`, then review
+   the `.snap` diff.
 6. For `--3d` changes on a headless Linux machine, run the window under a
    virtual display and capture it, for example
    `Xvfb :99 & DISPLAY=:99 cargo run -- --3d d20` then

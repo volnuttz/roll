@@ -119,3 +119,14 @@ Parser changes affect the public expression language and should include tests
 in `crates/roll-core/src/lib.rs` and examples in `docs/DICE-SYNTAX.md`. TUI
 and 3D window changes should keep state transitions in `app`/`event` separate
 from rendering in `ui`.
+
+Tests that guard the public contracts:
+
+- `crates/roll-core/tests/parse_properties.rs`: property tests (proptest) for
+  the parser: no panics, valid error spans, `Display` round trips, and rolls
+  within `roll_stats()`.
+- `src/tui/ui.rs`: whole-screen TUI snapshots in `src/tui/snapshots/`
+  (insta). After an intended change to the screen, accept the new snapshots
+  with `cargo insta review`, or `INSTA_UPDATE=always cargo test` without
+  cargo-insta, and review the diff. No snapshot depends on a physics throw,
+  which can differ in the last bits between platforms.
