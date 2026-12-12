@@ -14,6 +14,12 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   outside the crate. New variants and fields are then not breaking changes.
 - **Breaking (`roll-core` 0.2.0):** `roll_verbose()` returns a `VerboseRoll`
   with `total` and `breakdown` fields instead of a `(i64, String)` tuple.
+- Rolls with `kh`/`kl` show every die, dropped ones included, in roll order:
+  `4d6kh3 => [6, ~2~, 5, 3] = 14`. In a terminal, dropped dice are dimmed and
+  struck through and the losing `adv`/`dis` roll is dimmed (`NO_COLOR` turns
+  this off). The TUI log and `--gui` terminal output use the same tildes
+  instead of parentheses, and `roll_verbose()`'s `breakdown` now lists dropped
+  dice too.
 - `Keep`, `Modifier` and `ProbabilityQuery` implement `Display` (`kh3`,
   `adv`, `>= 15`), and every public item of `roll-core` is documented.
 

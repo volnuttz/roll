@@ -79,7 +79,7 @@ pub fn roll_value(expr: &DiceExpr, rng: &mut impl Rng) -> i64 {
     }
 }
 
-/// The result of [`roll_verbose`]: the total and the kept dice as text.
+/// The result of [`roll_verbose`]: the total and every die as text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[non_exhaustive]
@@ -87,37 +87,50 @@ pub struct VerboseRoll {
     /// The final result, after keep rules, advantage or disadvantage, and the
     /// flat bonus.
     pub total: i64,
-    /// The kept dice of each group, such as `[3, 5] + [2]`; both attempts,
-    /// joined by `vs`, with advantage or disadvantage. The flat bonus is not
-    /// included.
+    /// Every die of each group in roll order, such as `[3, ~1~, 5] + [2]`;
+    /// dice dropped by a `kh`/`kl` keep rule are wrapped in tildes. Both
+    /// attempts, joined by `vs`, with advantage or disadvantage. The flat
+    /// bonus is not included.
     pub breakdown: String,
 }
 
-/// Roll with detailed output: the total and a human-readable breakdown.
+/// Roll with detailed output: the total and a human-readable breakdown that
+/// shows every die, dropped ones included (see [`VerboseRoll::breakdown`]).
+///
+/// Uses the random number generator exactly as [`roll_detailed`] does.
 #[must_use]
 pub fn roll_verbose(expr: &DiceExpr, rng: &mut impl Rng) -> VerboseRoll {
-    match expr.modifier {
-        Modifier::None => {
-            let (total, rolls) = roll_kept(expr, rng);
-            VerboseRoll {
-                total,
-                breakdown: format_kept(&rolls),
-            }
-        }
-        Modifier::Advantage | Modifier::Disadvantage => {
-            let (a, rolls_a) = roll_kept(expr, rng);
-            let (b, rolls_b) = roll_kept(expr, rng);
-            let total = if expr.modifier == Modifier::Advantage {
-                a.max(b)
-            } else {
-                a.min(b)
-            };
-            VerboseRoll {
-                total,
-                breakdown: format!("{} vs {}", format_kept(&rolls_a), format_kept(&rolls_b)),
-            }
-        }
+    let roll = roll_detailed(expr, rng);
+    VerboseRoll {
+        total: roll.total,
+        breakdown: roll
+            .attempts
+            .iter()
+            .map(format_attempt)
+            .collect::<Vec<_>>()
+            .join(" vs "),
     }
+}
+
+/// One attempt as `[3, ~1~, 5] + [2]`: dice in roll order, grouped, dropped
+/// dice between tildes.
+fn format_attempt(attempt: &RollAttempt) -> String {
+    let mut groups: Vec<Vec<String>> = Vec::new();
+    for die in &attempt.dice {
+        if groups.len() <= die.group {
+            groups.resize(die.group + 1, Vec::new());
+        }
+        groups[die.group].push(if die.kept {
+            die.value.to_string()
+        } else {
+            format!("~{}~", die.value)
+        });
+    }
+    groups
+        .iter()
+        .map(|g| format!("[{}]", g.join(", ")))
+        .collect::<Vec<_>>()
+        .join(" + ")
 }
 
 /// A single physical die in a [`DetailedRoll`].
@@ -260,7 +273,7 @@ fn format_kept(rolls: &[Vec<u32>]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{format_kept, roll_kept};
+    use super::{format_attempt, format_kept, roll_kept};
     use crate::*;
     use alloc::vec;
     use std::prelude::rust_2024::*;
@@ -388,20 +401,55 @@ mod tests {
     // ---- roll_verbose with keep tests ----
 
     #[test]
-    fn roll_verbose_keep_shows_kept_count() {
-        // 4d6kh3 keeps 3 dice; the detail should contain exactly 3 numbers in brackets
+    fn roll_verbose_keep_shows_dropped_dice() {
         let expr = parse_expr("4d6kh3").unwrap();
         let mut rng = seeded_rng();
-        for _ in 0..20 {
-            let detail = roll_verbose(&expr, &mut rng).breakdown;
-            // Detail looks like "[a, b, c]"; split on ',' to count dice
-            let inner = detail.trim_start_matches('[').trim_end_matches(']');
-            assert_eq!(
-                inner.split(',').count(),
-                3,
-                "expected 3 kept dice, got: {detail}"
-            );
+        for _ in 0..200 {
+            let VerboseRoll { total, breakdown } = roll_verbose(&expr, &mut rng);
+            let inner = breakdown.trim_start_matches('[').trim_end_matches(']');
+            let dice: Vec<&str> = inner.split(", ").collect();
+            assert_eq!(dice.len(), 4, "expected all 4 dice, got: {breakdown}");
+            let dropped: Vec<u32> = dice
+                .iter()
+                .filter_map(|d| d.strip_prefix('~')?.strip_suffix('~'))
+                .map(|d| d.parse().unwrap())
+                .collect();
+            assert_eq!(dropped.len(), 1, "one dropped die in: {breakdown}");
+            let kept: Vec<u32> = dice.iter().filter_map(|d| d.parse().ok()).collect();
+            assert!(kept.iter().all(|&k| k >= dropped[0]));
+            assert_eq!(total, kept.iter().map(|&k| i64::from(k)).sum::<i64>());
         }
+    }
+
+    #[test]
+    fn roll_verbose_matches_roll_detailed() {
+        let expr = parse_expr("adv 2d8kl1+1d4-1").unwrap();
+        let (mut a, mut b) = (seeded_rng(), seeded_rng());
+        for _ in 0..100 {
+            let verbose = roll_verbose(&expr, &mut a);
+            let detailed = roll_detailed(&expr, &mut b);
+            assert_eq!(verbose.total, detailed.total);
+        }
+    }
+
+    #[test]
+    fn format_attempt_marks_dropped_dice() {
+        let die = |group, value, kept| DieRoll {
+            group,
+            sides: 6,
+            value,
+            kept,
+        };
+        let attempt = RollAttempt {
+            dice: vec![
+                die(0, 3, true),
+                die(0, 1, false),
+                die(0, 5, true),
+                die(1, 2, true),
+            ],
+            total: 10,
+        };
+        assert_eq!(format_attempt(&attempt), "[3, ~1~, 5] + [2]");
     }
 
     // ---- format_rolls tests ----
