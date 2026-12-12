@@ -86,6 +86,8 @@ pub enum ParseErrorKind {
     NegativeDiceGroup,
     NoDiceFound,
     InvalidToken(String),
+    /// The smallest or largest possible total does not fit in an `i64`.
+    TotalOutOfRange,
 }
 
 impl fmt::Display for ParseErrorKind {
@@ -96,6 +98,7 @@ impl fmt::Display for ParseErrorKind {
             Self::NegativeDiceGroup => write!(f, "negative dice groups are not supported"),
             Self::NoDiceFound => write!(f, "no dice found in expression"),
             Self::InvalidToken(s) => write!(f, "invalid token: '{s}'"),
+            Self::TotalOutOfRange => write!(f, "the total is too large to compute"),
         }
     }
 }
@@ -169,6 +172,17 @@ pub struct DiceGroup {
     pub count: u32,
     pub sides: u32,
     pub keep: Keep,
+}
+
+impl DiceGroup {
+    /// How many dice count towards the total: a keep rule asking for more
+    /// dice than were rolled keeps them all.
+    fn kept(&self) -> u32 {
+        match self.keep {
+            Keep::All => self.count,
+            Keep::Highest(n) | Keep::Lowest(n) => n.min(self.count),
+        }
+    }
 }
 
 /// A parsed dice expression such as `adv 2d10+1d4+3`.
@@ -375,7 +389,8 @@ pub fn parse_expr(input: &str) -> Result<DiceExpr, ParseError> {
     let rest_at = offset + lower.len() - rest.len();
 
     let mut groups = Vec::new();
-    let mut flat_bonus: i64 = 0;
+    // Wide enough that no input can overflow it; checked against `i64` below.
+    let mut flat_bonus: i128 = 0;
 
     for (sign, at, token) in split_signed_tokens(rest) {
         let at = rest_at + at;
@@ -387,15 +402,33 @@ pub fn parse_expr(input: &str) -> Result<DiceExpr, ParseError> {
             groups.push(parse_dice_token(token, at)?);
         } else {
             let val: i64 = token.parse().map_err(|_| {
-                ParseError::new(ParseErrorKind::InvalidToken(token.to_string()), span)
+                let kind = if token.bytes().all(|b| b.is_ascii_digit()) {
+                    ParseErrorKind::TotalOutOfRange
+                } else {
+                    ParseErrorKind::InvalidToken(token.to_string())
+                };
+                ParseError::new(kind, span.clone())
             })?;
-            flat_bonus += sign * val;
+            flat_bonus += i128::from(sign) * i128::from(val);
         }
     }
 
     if groups.is_empty() {
         return Err(ParseError::new(ParseErrorKind::NoDiceFound, whole));
     }
+
+    // Every roll lies between these, so rolling and `roll_stats` cannot
+    // overflow once both fit in an `i64`.
+    let (mut min, mut max) = (flat_bonus, flat_bonus);
+    for g in &groups {
+        let kept = i128::from(g.kept());
+        min += kept;
+        max += kept * i128::from(g.sides);
+    }
+    let out_of_range = || ParseError::new(ParseErrorKind::TotalOutOfRange, whole.clone());
+    i64::try_from(min).map_err(|_| out_of_range())?;
+    i64::try_from(max).map_err(|_| out_of_range())?;
+    let flat_bonus = i64::try_from(flat_bonus).map_err(|_| out_of_range())?;
 
     Ok(DiceExpr {
         modifier,
@@ -681,13 +714,10 @@ pub fn roll_stats(expr: &DiceExpr) -> RollStats {
     let mut mean = expr.flat_bonus as f64;
 
     for g in &expr.groups {
-        let keep_count = match g.keep {
-            Keep::All => g.count,
-            Keep::Highest(n) | Keep::Lowest(n) => n,
-        };
-        min += i64::from(keep_count);
-        max += i64::from(keep_count) * i64::from(g.sides);
-        mean += f64::from(g.sides + 1) / 2.0 * f64::from(keep_count);
+        let kept = g.kept();
+        min += i64::from(kept);
+        max += i64::from(kept) * i64::from(g.sides);
+        mean += f64::from(g.sides).midpoint(1.0) * f64::from(kept);
     }
 
     RollStats { min, max, mean }
@@ -1145,6 +1175,40 @@ mod tests {
         let stats = roll_stats(&expr);
         assert_eq!(stats.min, 3);
         assert_eq!(stats.max, 18);
+    }
+
+    #[test]
+    fn roll_stats_keep_more_than_rolled_keeps_every_die() {
+        let stats = roll_stats(&parse_expr("2d6kh5").unwrap());
+        assert_eq!((stats.min, stats.max), (2, 12));
+        assert!((stats.mean - 7.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn roll_stats_with_the_largest_die() {
+        let stats = roll_stats(&parse_expr("d4294967295").unwrap());
+        assert_eq!(stats.max, i64::from(u32::MAX));
+    }
+
+    // ---- range checks ----
+
+    #[test]
+    fn totals_that_overflow_are_rejected() {
+        for input in [
+            "d6+9223372036854775807+1",
+            "d6+9223372036854775807",
+            "d6-9223372036854775807-2",
+            "d6+99999999999999999999",
+        ] {
+            let err = parse_expr(input).unwrap_err();
+            assert_eq!(err.kind(), &ParseErrorKind::TotalOutOfRange, "{input}");
+        }
+        // The bonus token is pointed at when it alone is too large.
+        let err = parse_expr("d6+99999999999999999999").unwrap_err();
+        assert_eq!(err.span(), 3..23);
+        // Totals that fit still parse.
+        assert!(parse_expr("d6+9223372036854775801").is_ok());
+        assert!(parse_expr("d6-9223372036854775807").is_ok());
     }
 
     // ---- compute_distribution tests ----
