@@ -1,6 +1,7 @@
 //! Exact and simulated probabilities of a result.
 
 use alloc::collections::BTreeMap;
+use core::fmt;
 use rand::Rng;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -8,13 +9,33 @@ use serde::{Deserialize, Serialize};
 use crate::{DiceExpr, Keep, Modifier, roll_value};
 
 /// A condition evaluated against a roll result.
+///
+/// New conditions may be added in minor versions, so matches need a `_` arm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[non_exhaustive]
 pub enum ProbabilityQuery {
+    /// The result is this value or higher.
     AtLeast(i64),
+    /// The result is this value or lower.
     AtMost(i64),
+    /// The result is exactly this value.
     Equal(i64),
+    /// The result is between the two values, both included.
     InclusiveRange(i64, i64),
+}
+
+/// The condition after the expression, as in `P(2d6 >= 8)`: `>= 8`, `<= 3`,
+/// `== 7` or `in 5..9`.
+impl fmt::Display for ProbabilityQuery {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::AtLeast(target) => write!(f, ">= {target}"),
+            Self::AtMost(target) => write!(f, "<= {target}"),
+            Self::Equal(target) => write!(f, "== {target}"),
+            Self::InclusiveRange(min, max) => write!(f, "in {min}..{max}"),
+        }
+    }
 }
 
 impl ProbabilityQuery {
@@ -35,7 +56,6 @@ impl ProbabilityQuery {
 /// Returns `None` when the expression is too complex for analytical computation
 /// (i.e. advantage/disadvantage is active, or any group uses a keep rule).
 #[must_use]
-#[allow(clippy::cast_precision_loss)]
 pub fn exact_probability(expr: &DiceExpr, target: i64) -> Option<f64> {
     exact_query_probability(expr, ProbabilityQuery::AtLeast(target))
 }
@@ -44,7 +64,6 @@ pub fn exact_probability(expr: &DiceExpr, target: i64) -> Option<f64> {
 ///
 /// Returns `None` for expressions with advantage/disadvantage or keep rules.
 #[must_use]
-#[allow(clippy::cast_precision_loss)]
 pub fn exact_query_probability(expr: &DiceExpr, query: ProbabilityQuery) -> Option<f64> {
     if expr.modifier != Modifier::None {
         return None;
@@ -80,14 +99,16 @@ pub fn exact_query_probability(expr: &DiceExpr, query: ProbabilityQuery) -> Opti
 
 /// Estimate the probability of rolling at least `target` using Monte Carlo simulation.
 #[must_use]
-#[allow(clippy::cast_precision_loss)]
 pub fn estimate_probability(expr: &DiceExpr, target: i64, sims: u64, rng: &mut impl Rng) -> f64 {
     estimate_query_probability(expr, ProbabilityQuery::AtLeast(target), sims, rng)
 }
 
 /// Estimate the probability of a result query using Monte Carlo simulation.
 #[must_use]
-#[allow(clippy::cast_precision_loss)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "counts and sides far below 2^52"
+)]
 pub fn estimate_query_probability(
     expr: &DiceExpr,
     query: ProbabilityQuery,
@@ -104,6 +125,17 @@ pub fn estimate_query_probability(
 mod tests {
     use crate::*;
     use std::prelude::rust_2024::*;
+
+    #[test]
+    fn queries_display_as_conditions() {
+        assert_eq!(ProbabilityQuery::AtLeast(15).to_string(), ">= 15");
+        assert_eq!(ProbabilityQuery::AtMost(-2).to_string(), "<= -2");
+        assert_eq!(ProbabilityQuery::Equal(7).to_string(), "== 7");
+        assert_eq!(
+            ProbabilityQuery::InclusiveRange(2, 5).to_string(),
+            "in 2..5"
+        );
+    }
 
     // ---- exact_probability tests ----
 

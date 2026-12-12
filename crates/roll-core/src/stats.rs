@@ -10,9 +10,13 @@ use crate::DiceExpr;
 /// Computed analytically; does not account for advantage/disadvantage.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[non_exhaustive]
 pub struct RollStats {
+    /// The lowest possible total.
     pub min: i64,
+    /// The highest possible total.
     pub max: i64,
+    /// The average total.
     pub mean: f64,
 }
 
@@ -22,7 +26,10 @@ pub struct RollStats {
 /// For keep groups, uses the kept count to compute bounds (not statistically
 /// exact for `kh`/`kl`, but gives useful ballpark figures).
 #[must_use]
-#[allow(clippy::cast_precision_loss)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "counts and sides far below 2^52"
+)]
 pub fn roll_stats(expr: &DiceExpr) -> RollStats {
     let mut min = expr.flat_bonus;
     let mut max = expr.flat_bonus;

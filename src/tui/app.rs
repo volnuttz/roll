@@ -54,6 +54,10 @@ pub struct HistoryEntry {
     pub total: i64,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent UI flags, not a state machine"
+)]
 pub struct App {
     rng: StdRng,
     models: HashMap<u32, DieModel>,
@@ -493,10 +497,11 @@ impl App {
 
 /// Size of the dice for a throw of `count` dice: smaller as there are more,
 /// and small enough that the physics can line them all up inside the walls.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
-    clippy::cast_precision_loss
+    clippy::cast_precision_loss,
+    reason = "dice counts and terminal sizes are small"
 )]
 fn die_scale(count: usize, half: rapier3d::glamx::Vec2) -> f32 {
     let mut scale = 0.9 * (8.0 / count.max(8) as f32).powf(0.35);
@@ -513,7 +518,11 @@ fn die_scale(count: usize, half: rapier3d::glamx::Vec2) -> f32 {
     scale
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "elapsed time is positive and a throw lasts seconds"
+)]
 fn current_frame(anim: &Animation) -> usize {
     (anim.started.elapsed().as_secs_f32() * physics::FPS) as usize
 }
@@ -531,6 +540,7 @@ pub(crate) mod tests {
     /// Jump an in-flight throw to its last recorded frame.
     pub(crate) fn skip_animation(app: &mut App) {
         if let Some(anim) = &mut app.animation {
+            #[expect(clippy::cast_precision_loss, reason = "a few hundred frames")]
             let long = Duration::from_secs_f32(anim.throw.frames.len() as f32 / physics::FPS + 1.0);
             anim.started = Instant::now().checked_sub(long).unwrap_or(anim.started);
         }

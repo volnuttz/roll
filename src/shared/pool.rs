@@ -5,6 +5,7 @@
 //! Text that does not parse as dice is replaced.
 
 use roll::{DiceExpr, DiceGroup, Keep, Modifier, parse_expr};
+use std::fmt::Write as _;
 
 /// Most dice of one size a pool will hold.
 const MAX_COUNT: u32 = 99;
@@ -23,10 +24,8 @@ fn format(expr: &DiceExpr) -> String {
         return String::new();
     }
     let mut out = String::new();
-    match expr.modifier {
-        Modifier::Advantage => out.push_str("adv "),
-        Modifier::Disadvantage => out.push_str("dis "),
-        Modifier::None => {}
+    if expr.modifier != Modifier::None {
+        let _ = write!(out, "{} ", expr.modifier);
     }
     for (i, g) in expr.groups.iter().enumerate() {
         if i > 0 {
@@ -35,15 +34,10 @@ fn format(expr: &DiceExpr) -> String {
         if g.count != 1 || g.keep != Keep::All {
             out.push_str(&g.count.to_string());
         }
-        out.push_str(&format!("d{}", g.sides));
-        match g.keep {
-            Keep::All => {}
-            Keep::Highest(n) => out.push_str(&format!("kh{n}")),
-            Keep::Lowest(n) => out.push_str(&format!("kl{n}")),
-        }
+        let _ = write!(out, "d{}{}", g.sides, g.keep);
     }
     if expr.flat_bonus != 0 {
-        out.push_str(&format!("{:+}", expr.flat_bonus));
+        let _ = write!(out, "{:+}", expr.flat_bonus);
     }
     out
 }
@@ -131,10 +125,14 @@ pub(crate) fn tumbling_total(
     if frame + 1 >= frames || max <= min {
         return total;
     }
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(clippy::cast_precision_loss, reason = "a few hundred frames")]
     let progress = frame as f32 / frames as f32;
     // Change every 2 frames at first, every ~12 near the end.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "progress is in 0..1, so this is 0..=10"
+    )]
     let step = 2 + (progress * progress * 10.0) as usize;
     let tick = (frame / step) as u64 ^ ((step as u64) << 32);
     let mut z = tick.wrapping_add(0x9e37_79b9_7f4a_7c15);

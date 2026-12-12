@@ -56,7 +56,7 @@
 //! - `serde`: `Serialize` and `Deserialize` for the expression and roll types.
 
 #![no_std]
-#![warn(clippy::pedantic)]
+#![warn(missing_docs)]
 
 extern crate alloc;
 #[cfg(any(feature = "std", test))]

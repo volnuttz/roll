@@ -79,7 +79,7 @@ impl GlyphAtlas {
         for (i, text) in texts.iter().enumerate() {
             let (cx, cy) = ((i % ATLAS_COLS) * CELL, (i / ATLAS_COLS) * CELL);
             draw_text(&font, text, &mut pixels, width, cx, cy);
-            #[allow(clippy::cast_precision_loss)]
+            #[expect(clippy::cast_precision_loss, reason = "atlas pixel sizes")]
             cells.insert(
                 text.clone(),
                 [
@@ -122,10 +122,12 @@ impl GlyphAtlas {
 }
 
 /// Draw `text` centred in a cell, thickened a little so thin fonts read on dice.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
     clippy::cast_sign_loss,
-    clippy::cast_precision_loss
+    clippy::cast_precision_loss,
+    reason = "pixel coordinates inside a small glyph cell"
 )]
 fn draw_text(
     font: &FontRef<'_>,
@@ -135,6 +137,7 @@ fn draw_text(
     cx: usize,
     cy: usize,
 ) {
+    const R: i32 = 3;
     let layout = |size: f32| {
         let scaled = font.as_scaled(PxScale::from(size));
         let mut x = 0.0;
@@ -190,7 +193,6 @@ fn draw_text(
         }
     }
     // Thicken strokes: maximum over a small disc.
-    const R: i32 = 3;
     for y in 0..CELL {
         for x in 0..CELL {
             let mut best = 0.0_f32;
@@ -243,7 +245,14 @@ pub struct TrayScene {
 }
 
 impl TrayScene {
-    #[allow(clippy::cast_possible_truncation)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "vertex counts of a few dice fit in u32"
+    )]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one pass that builds every vertex buffer"
+    )]
     pub fn new(
         dice: &[DieDraw<'_>],
         atlas: &GlyphAtlas,
@@ -379,7 +388,10 @@ struct TrayGpu {
 }
 
 /// Create pipelines and upload the glyph atlas. Call once at start-up.
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "wgpu pipeline setup is long and linear"
+)]
 pub fn install(render_state: &RenderState, atlas: &GlyphAtlas) {
     let device = &render_state.device;
     let queue = &render_state.queue;

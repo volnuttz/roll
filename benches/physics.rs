@@ -8,10 +8,10 @@
 
 // Their test modules lose their `#[test]` functions here, which leaves the
 // tests' imports unused; most of the geometry goes unused too.
-#[allow(dead_code, unused_imports)]
+#[expect(dead_code, unused_imports)]
 #[path = "../src/shared/sim/geometry.rs"]
 mod geometry;
-#[allow(dead_code, unused_imports)]
+#[expect(dead_code, unused_imports)]
 #[path = "../src/shared/sim/physics.rs"]
 mod physics;
 
@@ -44,7 +44,7 @@ fn throws(c: &mut Criterion) {
     for (name, sides) in cases {
         let dice = models(&sides);
         let refs: Vec<&DieModel> = dice.iter().collect();
-        #[allow(clippy::cast_precision_loss)]
+        #[expect(clippy::cast_precision_loss, reason = "at most 30 dice")]
         let scale = 0.8 * (8.0 / refs.len().max(8) as f32).powf(0.35);
         let mut seed = 0;
         group.bench_function(name, |b| {

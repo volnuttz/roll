@@ -96,10 +96,13 @@ pub fn roll_verbose(expr: &DiceExpr, rng: &mut impl Rng) -> (i64, String) {
 /// A single physical die in a [`DetailedRoll`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[non_exhaustive]
 pub struct DieRoll {
     /// Index of the [`DiceGroup`](crate::DiceGroup) this die belongs to.
     pub group: usize,
+    /// Sides of the die.
     pub sides: u32,
+    /// The face rolled, from 1 to `sides`.
     pub value: u32,
     /// Whether the die counts towards the attempt total (false when dropped
     /// by a `kh`/`kl` keep rule).
@@ -109,6 +112,7 @@ pub struct DieRoll {
 /// One full roll of an expression's dice, before advantage/disadvantage.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[non_exhaustive]
 pub struct RollAttempt {
     /// Every die rolled, in group order and roll order (unsorted).
     pub dice: Vec<DieRoll>,
@@ -120,6 +124,7 @@ pub struct RollAttempt {
 /// die by die (for example in the 3D dice window).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[non_exhaustive]
 pub struct DetailedRoll {
     /// One attempt normally; two for advantage or disadvantage.
     pub attempts: Vec<RollAttempt>,

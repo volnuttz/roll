@@ -157,10 +157,10 @@ fn trapezohedron() -> Vec<Vec3> {
     let ring_z = 0.12;
     let apex = ring_z * (1.0 + c) / (1.0 - c);
     let mut v = vec![Vec3::new(0.0, 0.0, apex), Vec3::new(0.0, 0.0, -apex)];
-    for k in 0..5 {
-        let a = (72.0 * k as f32).to_radians();
+    for k in 0..5_u8 {
+        let a = (72.0 * f32::from(k)).to_radians();
         v.push(Vec3::new(a.cos(), a.sin(), ring_z));
-        let b = (72.0 * k as f32 + 36.0).to_radians();
+        let b = (72.0 * f32::from(k) + 36.0).to_radians();
         v.push(Vec3::new(b.cos(), b.sin(), -ring_z));
     }
     v
@@ -244,6 +244,10 @@ fn order_face(vertices: &[Vec3], mut face: Vec<usize>, normal: Vec3) -> Vec<usiz
     face
 }
 
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a face has at most five vertices"
+)]
 fn centroid(vertices: &[Vec3], face: &[usize]) -> Vec3 {
     face.iter().map(|&i| vertices[i]).sum::<Vec3>() / face.len() as f32
 }
@@ -294,8 +298,7 @@ fn face_labels(
             };
             let up = (toward - center).reject_from(normal).normalize();
             let scale = match sides {
-                6 => 0.95,
-                10 => 0.95,
+                6 | 10 => 0.95,
                 20 => 1.05,
                 _ => 1.0,
             };

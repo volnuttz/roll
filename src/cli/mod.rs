@@ -14,6 +14,10 @@ use roll::ProbabilityQuery;
     version,
     about = "Roll dice using TTRPG expressions like '2d10+4' or 'adv d20+5'"
 )]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool is an independent command-line flag"
+)]
 pub(crate) struct Cli {
     /// Dice expression, e.g. "2d10+4", "adv d20+5", "4d6kh3"
     pub(crate) expression: Vec<String>,

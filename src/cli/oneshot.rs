@@ -6,6 +6,7 @@ use roll::{
     exact_query_probability, parse_expr, render_distribution, roll_verbose,
 };
 
+#[derive(Clone, Copy)]
 pub(crate) struct HandleOptions {
     pub(crate) dist: bool,
     pub(crate) query: Option<ProbabilityQuery>,
@@ -31,18 +32,18 @@ pub(crate) fn handle_expression(
         let exact = exact_query_probability(&expr, query);
         let probability =
             exact.unwrap_or_else(|| estimate_query_probability(&expr, query, sims, rng));
-        let (operator, bounds) = query_description(query);
         if exact.is_some() {
-            println!(
-                "P({expr} {operator} {}) = {:.4}% (exact)",
-                format_bounds(&bounds),
-                probability * 100.0
-            );
+            println!("P({expr} {query}) = {:.4}% (exact)", probability * 100.0);
         } else {
+            #[expect(
+                clippy::cast_precision_loss,
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a probability times the simulation count is in 0..=sims"
+            )]
             let hits = (probability * sims as f64).round() as u64;
             println!(
-                "P({expr} {operator} {}) = {:.2}% ({hits} / {sims} sims)",
-                format_bounds(&bounds),
+                "P({expr} {query}) = {:.2}% ({hits} / {sims} sims)",
                 probability * 100.0,
             );
         }
@@ -70,34 +71,4 @@ pub(crate) fn report_parse_error(input: &str, error: &ParseError) {
     let width = inside.chars().count().max(1);
     eprintln!("  {input}");
     eprintln!("  {}{}", " ".repeat(indent), "^".repeat(width));
-}
-
-fn query_description(query: ProbabilityQuery) -> (&'static str, Vec<i64>) {
-    match query {
-        ProbabilityQuery::AtLeast(target) => (">=", vec![target]),
-        ProbabilityQuery::AtMost(target) => ("<=", vec![target]),
-        ProbabilityQuery::Equal(target) => ("==", vec![target]),
-        ProbabilityQuery::InclusiveRange(min, max) => ("in", vec![min, max]),
-    }
-}
-
-fn format_bounds(bounds: &[i64]) -> String {
-    match bounds {
-        [value] => value.to_string(),
-        [min, max] => format!("{min}..{max}"),
-        _ => String::new(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn queries_describe_their_bounds() {
-        let (operator, bounds) = query_description(ProbabilityQuery::InclusiveRange(2, 5));
-        assert_eq!((operator, format_bounds(&bounds).as_str()), ("in", "2..5"));
-        let (operator, bounds) = query_description(ProbabilityQuery::AtLeast(15));
-        assert_eq!((operator, format_bounds(&bounds).as_str()), (">=", "15"));
-    }
 }

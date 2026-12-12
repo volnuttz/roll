@@ -20,7 +20,10 @@ pub fn compute_distribution(expr: &DiceExpr, sims: u64, rng: &mut impl Rng) -> B
 
 /// Render a probability distribution histogram as a string.
 #[must_use]
-#[allow(clippy::cast_precision_loss)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "counts and sides far below 2^52"
+)]
 pub fn render_distribution(expr: &DiceExpr, counts: &BTreeMap<i64, u64>, sims: u64) -> String {
     const MAX_BAR: usize = 40;
     const MAX_BAR_U128: u128 = 40;

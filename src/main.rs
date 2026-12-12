@@ -1,13 +1,9 @@
 //! The `roll` executable: reads the flags and starts the command line, the
 //! REPL, the TUI or the 3D window.
 
-#[allow(clippy::pedantic)]
 mod cli;
-#[allow(clippy::pedantic)]
 mod gui;
-#[allow(clippy::pedantic)]
 mod shared;
-#[allow(clippy::pedantic)]
 mod tui;
 
 use clap::Parser;

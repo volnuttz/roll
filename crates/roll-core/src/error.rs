@@ -8,10 +8,19 @@ use core::ops::Range;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ParseErrorKind {
+    /// The number of dice before the `d` is not a positive integer, as in
+    /// `0d6` or `xd6`; holds the offending text or the rule it breaks.
     InvalidDiceCount(String),
+    /// The sides after the `d`, or the count after `kh`/`kl`, are not a
+    /// positive integer, as in `2d0` or `2d`; holds the offending text or the
+    /// rule it breaks.
     InvalidSides(String),
+    /// A dice group is subtracted, as in `d20-1d4`.
     NegativeDiceGroup,
+    /// The expression has no dice, as in `5` or an empty string.
     NoDiceFound,
+    /// A term is neither dice nor a whole number, as in `2d6+x`; holds the
+    /// term.
     InvalidToken(String),
     /// The smallest or largest possible total does not fit in an `i64`.
     TotalOutOfRange,

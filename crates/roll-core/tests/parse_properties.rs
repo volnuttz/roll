@@ -15,6 +15,7 @@ use proptest::prelude::*;
 use rand::SeedableRng;
 use rand::rngs::SmallRng;
 use roll_core::{DiceExpr, DiceGroup, Keep, Modifier, parse_expr, roll_detailed, roll_stats};
+use std::fmt::Write as _;
 
 /// Input that looks like dice notation, so the parser gets past its first
 /// checks far more often than with arbitrary text.
@@ -65,12 +66,7 @@ fn written_expr() -> impl Strategy<Value = (DiceExpr, String)> {
                 } else {
                     g.count.to_string()
                 };
-                let keep = match g.keep {
-                    Keep::All => String::new(),
-                    Keep::Highest(n) => format!("kh{n}"),
-                    Keep::Lowest(n) => format!("kl{n}"),
-                };
-                format!("{count}d{}{keep}", g.sides)
+                format!("{count}d{}{}", g.sides, g.keep)
             })
             .collect();
         // Signed bonuses go anywhere except before the first term, where a
@@ -80,11 +76,7 @@ fn written_expr() -> impl Strategy<Value = (DiceExpr, String)> {
             terms.insert(at, b.to_string());
         }
 
-        let mut text = match modifier {
-            Modifier::None => String::new(),
-            Modifier::Advantage => "adv".to_string(),
-            Modifier::Disadvantage => "dis".to_string(),
-        };
+        let mut text = modifier.to_string();
         // `advd20` and `adv d20` are both accepted.
         if !text.is_empty() && flip() {
             text.push(' ');
@@ -93,9 +85,10 @@ fn written_expr() -> impl Strategy<Value = (DiceExpr, String)> {
             let space = if flip() { " " } else { "" };
             if i > 0 {
                 match term.strip_prefix('-') {
-                    Some(rest) => text.push_str(&format!("{space}-{space}{rest}")),
-                    None => text.push_str(&format!("{space}+{space}{term}")),
+                    Some(rest) => write!(text, "{space}-{space}{rest}"),
+                    None => write!(text, "{space}+{space}{term}"),
                 }
+                .expect("writing to a String cannot fail");
             } else {
                 text.push_str(term);
             }

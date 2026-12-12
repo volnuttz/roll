@@ -203,7 +203,7 @@ impl DiceApp {
     fn start_animation(&mut self, rolled: Rolled) {
         let aspect = self.tray_size.x / self.tray_size.y.max(1.0);
         let half = render::floor_half_extent(aspect) * 0.94;
-        #[allow(clippy::cast_precision_loss)]
+        #[expect(clippy::cast_precision_loss, reason = "at most 30 dice")]
         let scale = 0.8 * (8.0 / rolled.thrown.len().max(8) as f32).powf(0.35);
         let models: Vec<&DieModel> = rolled
             .thrown
@@ -316,7 +316,11 @@ const BUTTONS: [DieButton; 8] = [
     },
 ];
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "elapsed time is positive and a throw lasts seconds"
+)]
 fn current_frame(anim: &Animation) -> usize {
     (anim.started.elapsed().as_secs_f32() * physics::FPS) as usize
 }

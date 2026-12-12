@@ -699,12 +699,12 @@ mod tests {
                 let position = position + Vec3::splat(nudge);
                 let rotation = (rotation * Quat::from_rotation_x(nudge)).normalize();
                 let (top, _) = model.top_owner(rotation.inverse() * Vec3::Z);
-                let die = TableDie {
+                let table_die = TableDie {
                     sides,
                     values: model.steered_values(top, value),
                     counts: true,
                 };
-                (die, Placement { position, rotation })
+                (table_die, Placement { position, rotation })
             })
             .collect();
         app.table_scale = 0.8;

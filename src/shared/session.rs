@@ -6,6 +6,7 @@
 
 use crate::shared::sim::geometry;
 use roll::{DetailedRoll, parse_expr, roll_detailed, roll_stats};
+use std::fmt::Write as _;
 
 /// More dice than this make the tray unreadable.
 const MAX_THROWN_DICE: usize = 30;
@@ -96,7 +97,7 @@ fn breakdown(roll: &DetailedRoll, flat_bonus: i64) -> String {
         .collect();
     let mut out = attempts.join(" vs ");
     if flat_bonus != 0 {
-        out.push_str(&format!(" ({flat_bonus:+})"));
+        let _ = write!(out, " ({flat_bonus:+})");
     }
     out
 }

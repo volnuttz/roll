@@ -13,8 +13,11 @@ use crate::{
 };
 
 /// Keep rule applied to a dice group after rolling.
+///
+/// New rules may be added in minor versions, so matches need a `_` arm.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[non_exhaustive]
 pub enum Keep {
     /// Keep all dice (default).
     All,
@@ -25,20 +28,51 @@ pub enum Keep {
 }
 
 /// Modifier applied to a dice roll (advantage, disadvantage, or none).
+///
+/// New modifiers may be added in minor versions, so matches need a `_` arm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[non_exhaustive]
 pub enum Modifier {
+    /// Roll once.
     None,
+    /// Roll twice and keep the higher total (`adv`).
     Advantage,
+    /// Roll twice and keep the lower total (`dis`).
     Disadvantage,
+}
+
+/// `kh3`, `kl1`, or nothing for [`Keep::All`], as written after the dice.
+impl fmt::Display for Keep {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::All => Ok(()),
+            Self::Highest(n) => write!(f, "kh{n}"),
+            Self::Lowest(n) => write!(f, "kl{n}"),
+        }
+    }
+}
+
+/// `adv`, `dis`, or nothing for [`Modifier::None`], as written before the dice.
+impl fmt::Display for Modifier {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::None => Ok(()),
+            Self::Advantage => f.write_str("adv"),
+            Self::Disadvantage => f.write_str("dis"),
+        }
+    }
 }
 
 /// A group of identical dice, e.g. `2d10` means 2 ten-sided dice.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct DiceGroup {
+    /// How many dice are rolled; at least 1.
     pub count: u32,
+    /// Sides of each die; at least 1.
     pub sides: u32,
+    /// Which of the rolled dice count towards the total.
     pub keep: Keep,
 }
 
@@ -57,28 +91,25 @@ impl DiceGroup {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct DiceExpr {
+    /// Advantage, disadvantage, or neither.
     pub modifier: Modifier,
+    /// The dice groups, added together; [`parse_expr`](crate::parse_expr)
+    /// returns at least one.
     pub groups: Vec<DiceGroup>,
+    /// The sum of the whole-number terms, such as `+3` or `-1`.
     pub flat_bonus: i64,
 }
 
 impl fmt::Display for DiceExpr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.modifier {
-            Modifier::Advantage => write!(f, "adv ")?,
-            Modifier::Disadvantage => write!(f, "dis ")?,
-            Modifier::None => {}
+        if self.modifier != Modifier::None {
+            write!(f, "{} ", self.modifier)?;
         }
         for (i, g) in self.groups.iter().enumerate() {
             if i > 0 {
                 write!(f, "+")?;
             }
-            write!(f, "{}d{}", g.count, g.sides)?;
-            match g.keep {
-                Keep::All => {}
-                Keep::Highest(n) => write!(f, "kh{n}")?,
-                Keep::Lowest(n) => write!(f, "kl{n}")?,
-            }
+            write!(f, "{}d{}{}", g.count, g.sides, g.keep)?;
         }
         match self.flat_bonus.cmp(&0) {
             core::cmp::Ordering::Greater => write!(f, "+{}", self.flat_bonus)?,
@@ -139,6 +170,16 @@ impl DiceExpr {
 mod tests {
     use crate::*;
     use std::prelude::rust_2024::*;
+
+    #[test]
+    fn keep_and_modifier_display_as_written() {
+        assert_eq!(Keep::All.to_string(), "");
+        assert_eq!(Keep::Highest(3).to_string(), "kh3");
+        assert_eq!(Keep::Lowest(1).to_string(), "kl1");
+        assert_eq!(Modifier::None.to_string(), "");
+        assert_eq!(Modifier::Advantage.to_string(), "adv");
+        assert_eq!(Modifier::Disadvantage.to_string(), "dis");
+    }
 
     // ---- Display tests ----
 

@@ -73,10 +73,15 @@ struct Hit {
     light: f32,
 }
 
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
-    clippy::cast_precision_loss
+    clippy::cast_precision_loss,
+    reason = "terminal cell coordinates converted to and from f32"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one rasteriser pass: project, fill, shade, label"
 )]
 pub fn render(dice: &[DieView<'_>], width: usize, height: usize, palette: &Palette) -> Canvas {
     let half = half_extent(
@@ -88,7 +93,7 @@ pub fn render(dice: &[DieView<'_>], width: usize, height: usize, palette: &Palet
     let project = |p: Vec3| -> Vec2 {
         let k = camera / (camera - p.z).max(0.5);
         Vec2::new(
-            (p.x * k / half.x + 1.0) / 2.0 * w,
+            (p.x * k / half.x).midpoint(1.0) * w,
             (1.0 - p.y * k / half.y) / 2.0 * h,
         )
     };
@@ -253,6 +258,10 @@ pub fn render(dice: &[DieView<'_>], width: usize, height: usize, palette: &Palet
 }
 
 /// Depth of the face at screen point `p`, if `p` falls inside it.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "barycentric coordinates use the usual a, b, c, p, u, v, t"
+)]
 fn fan_depth(face: &[usize], screen: &[Vec2], world: &[Vec3], p: Vec2) -> Option<f32> {
     let a = screen[face[0]];
     for i in 1..face.len() - 1 {
@@ -275,12 +284,20 @@ fn cross(a: Vec2, b: Vec2) -> f32 {
     a.x * b.y - a.y * b.x
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "clamped to 0..=255 first"
+)]
 fn shade(c: [u8; 3], light: f32) -> [u8; 3] {
     c.map(|v| (f32::from(v) * light).clamp(0.0, 255.0).round() as u8)
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a blend of two u8 channels stays in 0..=255"
+)]
 fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
     let t = t.clamp(0.0, 1.0);
     let mut out = [0; 3];
