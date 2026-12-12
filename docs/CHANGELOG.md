@@ -7,6 +7,16 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The TUI and the 3D window have a minimal layout: a borderless prompt, the
+  tray filling the screen, the total centred below it, and one flat row of
+  dice buttons. History and theme open over the tray from small icons or keys
+  (`h`/`H`, `t`/`T`), and the history is hidden by default.
+- Dice buttons and the `1`–`6`, `a`, `d`, `+` and `-` keys now build a roll in
+  the prompt (`3d6+d20+2`) instead of rolling straight away; Space, Enter or a
+  click on the tray throws it. In the TUI, `t` switches dark and light mode and
+  `c`/`C` cycle the tray and dice colours, replacing the theme panel.
+- While the dice tumble, the total spins through possible values and lands on
+  the result when they settle.
 - `roll --tui` is now an ASCII version of the 3D dice window: the same layout
   (expression box, theme panel, tray, history, dice buttons and result), with
   the dice thrown by the same physics and drawn as tumbling shaded ASCII

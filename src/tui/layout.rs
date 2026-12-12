@@ -1,16 +1,15 @@
 //! Screen layout, shared by drawing and mouse hit-testing.
 //!
-//! Mirrors the `--3d` window: expression bar and theme button on top, the tray
-//! in the middle with the history on its right, and the result next to the
-//! dice buttons at the bottom.
+//! Mirrors the `--3d` window: a borderless prompt with a few small controls on
+//! top, the tray filling the middle, the result centred below it, and one row
+//! of dice buttons at the bottom. The history opens over the tray.
 
 use ratatui::layout::{Position, Rect};
 
-/// A dice button: label, die drawn as its icon, expression, and shortcut key.
+/// A dice button: label, die size, and shortcut key.
 pub struct Button {
     pub label: &'static str,
     pub sides: u32,
-    pub expr: &'static str,
     pub key: char,
 }
 
@@ -18,83 +17,77 @@ pub const BUTTONS: [Button; 8] = [
     Button {
         label: "d4",
         sides: 4,
-        expr: "d4",
         key: '1',
     },
     Button {
         label: "d6",
         sides: 6,
-        expr: "d6",
         key: '2',
     },
     Button {
         label: "d8",
         sides: 8,
-        expr: "d8",
         key: '3',
     },
     Button {
         label: "d10",
         sides: 10,
-        expr: "d10",
         key: '4',
     },
     Button {
         label: "d12",
         sides: 12,
-        expr: "d12",
         key: '5',
     },
     Button {
         label: "d20",
         sides: 20,
-        expr: "d20",
         key: '6',
     },
     Button {
-        label: "Adv",
+        label: "adv",
         sides: 20,
-        expr: "adv d20",
         key: 'a',
     },
     Button {
-        label: "Dis",
+        label: "dis",
         sides: 20,
-        expr: "dis d20",
         key: 'd',
     },
 ];
 
 /// Smallest terminal the layout supports.
-pub const MIN_WIDTH: u16 = 56;
-pub const MIN_HEIGHT: u16 = 16;
+pub const MIN_WIDTH: u16 = 44;
+pub const MIN_HEIGHT: u16 = 12;
 
-const TOP: u16 = 3;
-const BOTTOM: u16 = 5;
-const HISTORY_WIDTH: u16 = 28;
-const WIDE: u16 = 96;
-const CHIP_WIDTH: u16 = 13;
-const POPUP_WIDTH: u16 = 34;
-const POPUP_HEIGHT: u16 = 12;
-/// Each history entry takes a row plus a gap.
-const ENTRY_PITCH: u16 = 2;
+/// Rows under the tray: three for the result and one for the buttons.
+const RESULT_ROWS: u16 = 3;
+const HISTORY_WIDTH: u16 = 32;
+/// Width of the `↵ roll` hint at the end of the prompt.
+const ROLL_HINT: u16 = 6;
 
 pub struct Areas {
     pub full: Rect,
-    /// Expression box, border included.
-    pub input: Rect,
-    /// The editable text inside the expression box.
-    pub input_text: Rect,
-    pub roll_button: Rect,
-    pub theme_chip: Rect,
-    pub theme_popup: Rect,
+    /// The prompt row, left of the controls.
+    pub prompt: Rect,
+    /// The editable text after the `›`.
+    pub prompt_text: Rect,
+    /// `↵ roll`, shown while a pool is waiting to be thrown.
+    pub roll_hint: Rect,
+    pub history_toggle: Rect,
+    pub tray_dot: Rect,
+    pub dice_dot: Rect,
+    pub mode_toggle: Rect,
     /// The tray including its wooden rim.
     pub tray: Rect,
     /// The felt the dice land on.
     pub felt: Rect,
-    pub history: Option<Rect>,
     pub result: Rect,
     pub buttons: Vec<Rect>,
+    /// Buttons show their shortcut key in front of the label.
+    pub show_keys: bool,
+    /// Column of the `·` between the dice and adv/dis.
+    pub separator: Option<u16>,
 }
 
 impl Areas {
@@ -103,43 +96,43 @@ impl Areas {
         let h = full.height;
         let x0 = full.x;
         let y0 = full.y;
+        let right = x0 + w;
 
-        let chip_w = CHIP_WIDTH.min(w.saturating_sub(2));
-        let theme_chip = Rect::new(x0 + w.saturating_sub(1 + chip_w), y0, chip_w, TOP.min(h));
-        let input_w = w.saturating_sub(4 + chip_w).clamp(1, 50);
-        let input = Rect::new(x0 + 1, y0, input_w, TOP.min(h));
-        let input_text = Rect::new(
-            input.x + 7,
-            input.y + 1,
-            input.width.saturating_sub(7 + 7),
-            1,
+        // Controls, right to left: ◐  ● ●  ≡
+        let at = |from_right: u16| Rect::new(right.saturating_sub(from_right), y0, 1, 1);
+        let mode_toggle = at(2);
+        let dice_dot = at(5);
+        let tray_dot = at(7);
+        let history_toggle = at(10);
+
+        let prompt = Rect::new(
+            x0 + 1,
+            y0,
+            history_toggle.x.saturating_sub(x0 + 3),
+            1.min(h),
         );
-        let roll_button = Rect::new(input.right().saturating_sub(6), input.y + 1, 4, 1);
-
-        let popup_w = POPUP_WIDTH.min(w.saturating_sub(2));
-        let theme_popup = Rect::new(
-            theme_chip.right().saturating_sub(popup_w),
-            theme_chip.bottom(),
-            popup_w,
-            POPUP_HEIGHT.min(h.saturating_sub(TOP)),
+        let roll_hint = Rect::new(
+            prompt.right().saturating_sub(ROLL_HINT),
+            y0,
+            ROLL_HINT.min(prompt.width),
+            1.min(h),
+        );
+        let prompt_text = Rect::new(
+            prompt.x + 2,
+            y0,
+            prompt.width.saturating_sub(2 + ROLL_HINT + 1),
+            1.min(h),
         );
 
-        let bottom_y = y0 + h.saturating_sub(BOTTOM);
-        let middle_h = h.saturating_sub(TOP + BOTTOM);
-        let history = (w >= WIDE).then(|| {
-            Rect::new(
-                x0 + w - 1 - HISTORY_WIDTH,
-                y0 + TOP,
-                HISTORY_WIDTH,
-                middle_h,
-            )
-        });
-        let tray_right = history.map_or(x0 + w.saturating_sub(1), |r| r.x.saturating_sub(1));
+        let gap = u16::from(h >= 20);
+        let buttons_y = (y0 + h).saturating_sub(1);
+        let result_y = buttons_y.saturating_sub(gap + RESULT_ROWS);
+        let tray_y = y0 + 1;
         let tray = Rect::new(
             x0 + 1,
-            y0 + TOP,
-            tray_right.saturating_sub(x0 + 1),
-            middle_h,
+            tray_y,
+            w.saturating_sub(2),
+            result_y.saturating_sub(tray_y),
         );
         let felt = Rect::new(
             tray.x + 2,
@@ -147,48 +140,54 @@ impl Areas {
             tray.width.saturating_sub(4),
             tray.height.saturating_sub(2),
         );
+        let result = Rect::new(x0 + 1, result_y, w.saturating_sub(2), RESULT_ROWS.min(h));
 
-        // Buttons are right-aligned; they shrink before the result does.
-        let n = u16::try_from(BUTTONS.len()).unwrap_or(8);
-        let room = w.saturating_sub(2);
-        let (button_w, gap) = if room >= 8 * n + (n - 1) + 26 {
-            (8, 1)
-        } else if room >= 7 * n + (n - 1) + 20 {
-            (7, 1)
-        } else {
-            (6, 0)
+        // One centred row: "1 d4  2 d6 …  ·  a adv  d dis", dropping the keys
+        // and tightening the gaps on narrow terminals.
+        let label_w = |b: &Button| u16::try_from(b.label.len()).unwrap_or(3);
+        let row_width = |keys: bool, gap: u16| -> u16 {
+            let n = u16::try_from(BUTTONS.len()).unwrap_or(8);
+            BUTTONS
+                .iter()
+                .map(|b| label_w(b) + if keys { 2 } else { 0 })
+                .sum::<u16>()
+                + gap * (n - 1)
+                + gap
+                + 1
         };
-        let buttons_w = button_w * n + gap * (n - 1);
-        let buttons_x = (x0 + w).saturating_sub(1 + buttons_w);
-        let buttons = (0..n)
-            .map(|i| {
-                Rect::new(
-                    buttons_x + i * (button_w + gap),
-                    bottom_y,
-                    button_w,
-                    BOTTOM.min(h),
-                )
-            })
-            .collect();
-        let result = Rect::new(
-            x0 + 1,
-            bottom_y,
-            buttons_x.saturating_sub(x0 + 2),
-            BOTTOM.min(h),
-        );
+        let room = w.saturating_sub(2);
+        let (show_keys, gap) = [(true, 3), (true, 2), (false, 2)]
+            .into_iter()
+            .find(|&(k, g)| row_width(k, g) <= room)
+            .unwrap_or((false, 1));
+        let mut x = x0 + w.saturating_sub(row_width(show_keys, gap)) / 2;
+        let mut buttons = Vec::with_capacity(BUTTONS.len());
+        let mut separator = None;
+        for (i, b) in BUTTONS.iter().enumerate() {
+            if i == 6 {
+                separator = Some(x);
+                x += gap + 1;
+            }
+            let bw = label_w(b) + if show_keys { 2 } else { 0 };
+            buttons.push(Rect::new(x, buttons_y, bw, 1.min(h)));
+            x += bw + gap;
+        }
 
         Self {
             full,
-            input,
-            input_text,
-            roll_button,
-            theme_chip,
-            theme_popup,
+            prompt,
+            prompt_text,
+            roll_hint,
+            history_toggle,
+            tray_dot,
+            dice_dot,
+            mode_toggle,
             tray,
             felt,
-            history,
             result,
             buttons,
+            show_keys,
+            separator,
         }
     }
 
@@ -196,44 +195,26 @@ impl Areas {
         self.full.width < MIN_WIDTH || self.full.height < MIN_HEIGHT
     }
 
-    /// The row of history entry `index`, if it fits.
-    pub fn history_entry(&self, index: usize) -> Option<Rect> {
-        let panel = self.history?;
-        let offset = u16::try_from(index).ok()?.checked_mul(ENTRY_PITCH)? + 2;
-        (offset < panel.height).then(|| Rect::new(panel.x, panel.y + offset, panel.width, 1))
+    /// The history panel over the top right of the felt, sized for `entries`.
+    pub fn history_panel(&self, entries: usize) -> Rect {
+        let w = HISTORY_WIDTH.min(self.felt.width);
+        let rows = u16::try_from(entries.max(1)).unwrap_or(u16::MAX);
+        let h = rows.saturating_add(2).min(self.felt.height);
+        Rect::new(self.felt.right().saturating_sub(w), self.felt.y, w, h)
     }
 
     /// How many history entries fit in the panel.
     pub fn history_capacity(&self) -> usize {
-        self.history
-            .map_or(0, |p| usize::from(p.height.saturating_sub(1) / ENTRY_PITCH))
+        usize::from(self.felt.height.saturating_sub(2))
     }
 
-    pub fn theme_targets(&self) -> ThemeTargets {
-        let p = self.theme_popup;
-        let x = p.x + 2;
-        let swatches = |y: u16, count: usize| -> Vec<Rect> {
-            (0..count)
-                .map(|i| Rect::new(x + u16::try_from(i).unwrap_or(0) * 4, y, 3, 1))
-                .collect()
-        };
-        ThemeTargets {
-            dark: Rect::new(x, p.y + 2, 10, 1),
-            light: Rect::new(x + 12, p.y + 2, 11, 1),
-            trays: swatches(p.y + 5, crate::dice3d::TRAYS.len()),
-            dice: swatches(p.y + 8, crate::dice3d::DICE.len()),
-            reset: Rect::new(x, p.y + 10, 17, 1),
-        }
+    /// The row of history entry `index` in a panel of `entries`, if it fits.
+    pub fn history_entry(&self, entries: usize, index: usize) -> Option<Rect> {
+        let panel = self.history_panel(entries);
+        let offset = u16::try_from(index).ok()?.checked_add(1)?;
+        (offset + 1 < panel.height)
+            .then(|| Rect::new(panel.x + 1, panel.y + offset, panel.width - 2, 1))
     }
-}
-
-/// Clickable parts of the theme panel.
-pub struct ThemeTargets {
-    pub dark: Rect,
-    pub light: Rect,
-    pub trays: Vec<Rect>,
-    pub dice: Vec<Rect>,
-    pub reset: Rect,
 }
 
 pub fn hit(rect: Rect, column: u16, row: u16) -> bool {
@@ -245,27 +226,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn wide_layout_has_history_and_everything_fits() {
+    fn wide_layout_gives_the_tray_most_of_the_screen() {
         let full = Rect::new(0, 0, 120, 36);
         let a = Areas::new(full);
         assert!(!a.too_small());
-        let history = a.history.unwrap();
-        assert!(a.tray.right() < history.x);
-        assert!(a.felt.width > 60 && a.felt.height > 20);
-        assert!(a.input.right() <= a.theme_chip.x);
-        assert!(a.result.right() < a.buttons[0].x);
+        assert!(a.show_keys);
+        assert_eq!(a.tray.y, 1);
+        assert!(a.felt.width > 100 && a.felt.height > 24);
+        assert!(a.prompt.right() < a.history_toggle.x);
+        assert!(a.tray.bottom() <= a.result.y);
+        assert!(a.result.bottom() < a.buttons[0].y);
+        assert_eq!(a.buttons[0].y, 35);
+        assert!(a.buttons.windows(2).all(|p| p[0].right() < p[1].x));
         assert!(a.buttons.iter().all(|b| b.right() <= full.right()));
-        assert!(a.history_entry(0).is_some());
-        assert!(a.history_capacity() >= 10);
+        let panel = a.history_panel(5);
+        assert_eq!(panel.height, 7);
+        assert!(a.history_entry(5, 4).is_some());
+        assert!(a.history_entry(5, 5).is_none());
     }
 
     #[test]
-    fn narrow_layout_drops_history_and_shrinks_buttons() {
-        let a = Areas::new(Rect::new(0, 0, 70, 20));
-        assert!(a.history.is_none());
-        assert_eq!(a.history_capacity(), 0);
-        assert_eq!(a.buttons[0].width, 6);
-        assert!(a.buttons.last().unwrap().right() <= 70);
+    fn narrow_layout_drops_the_keys() {
+        let a = Areas::new(Rect::new(0, 0, 50, 14));
+        assert!(!a.too_small());
+        assert!(!a.show_keys);
+        assert!(a.buttons.last().unwrap().right() <= 50);
+        assert!(a.felt.height >= 4);
         assert!(Areas::new(Rect::new(0, 0, 40, 10)).too_small());
     }
 }

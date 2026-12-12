@@ -6,7 +6,7 @@ named presets, with a terminal UI and a desktop window of animated 3D dice.
 
 Install the `rollcli` package; the command is `roll`.
 
-![roll --3d: a red felt tray with a d4, d6, d8, d10, d12 and d20 totalling 32, roll history, and dice buttons](docs/images/3d-window.png)
+![roll --3d: a red felt tray with a d4, d6, d8, d10, d12 and d20 totalling 36 and a row of dice buttons](docs/images/3d-window.png)
 
 ## Usage
 
@@ -162,29 +162,35 @@ roll adv d20+5 --tui   # rolls the expression as soon as the TUI opens
 roll fireball --tui    # preset names work too
 ```
 
-It has the same layout as the window: an expression box and **Theme** button
-on top, a felt tray in the middle with the roll history beside it, and the dice
-buttons and result at the bottom. Dice are thrown with the same physics as
-`--3d` and drawn as shaded ASCII polyhedra that tumble across the tray; the
-number on each top face is the rolled value, and dice that do not count
-(dropped by a keep rule, or in the losing advantage roll) are dimmed. The
-history panel is shown when the terminal is at least 96 columns wide.
+The screen is kept minimal: a prompt on the top row, the felt tray filling the
+middle, the total centred below it, and one row of dice buttons at the bottom.
+You build a roll by picking dice, then throw it: press `2` three times and `6`
+once and the prompt shows `3d6+d20`; press Space and the dice tumble across the
+tray with the same physics as `--3d`. While they roll, the total spins through
+possible values and lands on the result when the dice settle. Dice that do not
+count (dropped by a keep rule, or in the losing advantage roll) are dimmed.
 
 | Key | Action |
 |---|---|
-| `1` to `6` | Roll a d4, d6, d8, d10, d12 or d20 |
-| `a` / `d` | Roll `adv d20` / `dis d20` |
-| `r` | Roll the last roll again |
-| `/`, `i` or `Enter` | Type an expression or preset name; `Enter` rolls it, `Esc` leaves the box |
-| `Up` / `Down` | Pick a history entry (`Enter` rolls it again); in the box, browse typed expressions |
-| `t` | Open the theme panel: arrows choose dark or light mode and the tray and dice colours |
-| `q` / `Esc` | Quit (`Esc` first closes the theme panel or clears the history selection) |
-| `Ctrl+C` | Quit immediately |
+| `1` to `6` | Add a d4, d6, d8, d10, d12 or d20 to the roll |
+| `a` / `d` | Toggle advantage / disadvantage (an empty roll becomes `d20`) |
+| `+` / `-` | Raise or lower the flat bonus |
+| `Backspace` | Remove the last die |
+| `Space` / `Enter` | Throw the roll in the prompt |
+| `r` | Throw the last roll again |
+| `/` or `i` | Type an expression or preset name; `Enter` throws it, `Esc` leaves the prompt |
+| `h` | Show or hide the history of this session; `Up` / `Down` pick an entry and `Enter` throws it again |
+| `t` | Switch between dark and light mode |
+| `c` / `C` | Next tray colour / next dice colour |
+| `Esc` | Close the history, then clear the roll, then quit |
+| `q` / `Ctrl+C` | Quit |
 
-The mouse works too: click a die button (shift-click for two dice), the
-expression box, **Roll**, **Theme**, a colour, or a history entry. Every roll is
-printed in the terminal when the TUI closes. Theme choices last for the session
-only. The TUI uses 24-bit colour; most modern terminals support it.
+The mouse works too: click a die button to add it (shift-click adds two),
+click the tray or **↵ roll** to throw, click the prompt to type, and use the
+small controls at the top right: `≡` for history, the two dots for the tray and
+dice colours, and `◐` for dark or light mode. Every roll is printed in the
+terminal when the TUI closes. Theme choices last for the session only. The TUI
+uses 24-bit colour; most modern terminals support it.
 
 ### 3D dice window
 
@@ -197,18 +203,22 @@ roll --3d fireball      # preset names work too
 roll --3d               # opens an empty tray
 ```
 
-In the window:
+The window works like the TUI: click the dice buttons (or press `1` to `6`) to
+build a roll in the prompt, then press Space or click the tray to throw it.
 
-| Action | Rolls |
+| Action | Effect |
 |---|---|
-| Click a die button (d4 to d20) | one die of that size |
-| Shift-click a die button | two of them |
-| **Adv** / **Dis** | `adv d20` / `dis d20` |
-| Press `/`, type, press Enter | any expression or preset name |
-| Press `R` | the last roll again |
-| Click a history entry | that roll again |
+| Click a die button, or press `1` to `6` | Add that die (shift for two) |
+| **adv** / **dis**, or `A` / `D` | Toggle advantage / disadvantage |
+| `+` / `-`, `Backspace` | Change the bonus, remove the last die |
+| `Space`, `Enter`, click the tray or **roll** | Throw the roll |
+| Press `/`, type, press Enter | Throw any expression or preset name |
+| Press `R` | Throw the last roll again |
+| `H` or the `≡` icon | Show this session's history; click an entry to throw it again |
+| `T` or the colour dots | Open the theme panel |
+| `Esc` | Close a panel, or clear the roll |
 
-![Advantage: two d20s, the losing 12 dimmed and the kept 15 counted](docs/images/3d-advantage.png)
+![Advantage: two d20s, the losing 4 dimmed and the kept 18 counted](docs/images/3d-advantage.png)
 
 `roll` decides every result with the same random number generator as normal
 rolls and prints each one in the terminal, with dice dropped by `kh`/`kl` in
@@ -216,12 +226,13 @@ parentheses. The dice are simulated with real physics and then labelled so the
 faces that land on top show the rolled values. Dice that do not count (dropped
 by a keep rule, or in the losing advantage roll) are dimmed when they settle.
 
-The **Theme** button switches between dark and light mode and sets the tray and
-dice colours, from presets or a colour picker. The numbers on the dice turn
+The theme panel (the two colour dots at the top right, or `T`) switches between
+dark and light mode and sets the tray and dice colours, from presets or a
+colour picker. The numbers on the dice turn
 black or white automatically for contrast, and the choice is remembered for the
 next session.
 
-![Light mode with a navy tray, ruby dice and the theme panel open; the die dropped by 4d6kh3 is dimmed](docs/images/3d-light-theme.png)
+![Light mode with a navy tray, ruby dice and the theme panel open; the 3 dropped by 4d6kh3 is struck through](docs/images/3d-light-theme.png)
 
 d4, d6, d8, d10, d12 and d20 are thrown in 3D, up to 30 dice per roll. Other
 sizes, such as d3 or d100, are rolled and counted but only listed as numbers.

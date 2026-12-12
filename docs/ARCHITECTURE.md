@@ -11,14 +11,15 @@ The published package is `rollcli`; both the binary and library are named
 | `src/lib.rs` | Dice-expression parsing, random rolling, analytical statistics, exact and simulated probability, distribution rendering, and unit tests. |
 | `src/main.rs` | Clap argument parsing, command routing, REPL, and named-preset persistence. |
 | `src/tui/mod.rs` | Terminal setup/teardown (raw mode, mouse capture) and the TUI event loop. |
-| `src/tui/app.rs` | TUI state: expression box, roll queue, throw animation, result, history, and theme choices. |
+| `src/tui/app.rs` | TUI state: prompt and dice pool, roll queue, throw animation, tumbling total, result, history, and theme choices. |
 | `src/tui/event.rs` | Keyboard and mouse handling and state transitions. |
 | `src/tui/layout.rs` | Screen layout shared by drawing and mouse hit-testing. |
 | `src/tui/ascii3d.rs` | Software renderer that draws the dice tray as shaded, coloured ASCII. |
-| `src/tui/ui.rs` | Ratatui rendering of the top bar, tray, history, result, buttons, and theme panel. |
+| `src/tui/ui.rs` | Ratatui rendering of the prompt and controls, tray, centred result, button row, and history overlay. |
 | `src/tui/theme.rs` | TUI colours, matching the 3D window's dark and light modes. |
 | `src/dice3d/mod.rs` | `--3d` entry point: window options, preset resolution, rolling with `roll_detailed()`, terminal output, and choosing which dice are thrown. |
-| `src/dice3d/app.rs` | egui application: tray, dice buttons, result, history, theme panel, keyboard shortcuts, roll queue, and animation playback. |
+| `src/dice3d/app.rs` | egui application: prompt, tray, centred result, dice button row, history and theme panels, keyboard shortcuts, roll queue, and animation playback. |
+| `src/dice3d/pool.rs` | Building a roll one die at a time in the prompt text (add or remove dice, advantage, bonus), and the tumbling total shown while dice roll; shared by the window and the TUI. |
 | `src/dice3d/geometry.rs` | Polyhedral die models (d4–d20), faces, label placement, and label steering so a chosen face shows a chosen value. |
 | `src/dice3d/physics.rs` | rapier3d throw simulation, recorded ahead of time, and detection of the face that lands on top. |
 | `src/dice3d/render.rs` | wgpu pipelines inside egui's render pass, glyph atlas for die numbers, and per-frame scene building. |
@@ -39,8 +40,13 @@ Probability requests use `exact_probability()` when supported, otherwise
 `estimate_probability()`; full histograms use `compute_distribution()` and
 `render_distribution()`.
 
-The 3D window keeps Rust as the source of truth. A roll request from a button,
-the expression box or the history goes through `roll_input()`, which resolves
+Both front ends build rolls the same way: dice buttons and shortcuts edit the
+prompt text through `dice3d/pool.rs`, which parses it with `parse_expr()` and
+writes it back, so a typed expression and a clicked pool are the same thing.
+Space, Enter or a click on the tray throws the prompt.
+
+The 3D window keeps Rust as the source of truth. A roll request from the
+prompt, the last roll or the history goes through `roll_input()`, which resolves
 presets, calls `roll_detailed()`, and prints the result. `physics::throw()` then
 simulates the tumble in a rapier3d world sized to the tray and records every
 frame. The face each die lands on is read from the final frame, and

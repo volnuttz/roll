@@ -1,13 +1,18 @@
-//! The egui application: tray, dice buttons, result, history and theme panel.
+//! The egui application: prompt, tray, result, dice buttons, and the history
+//! and theme panels that open over the tray.
+//!
+//! Kept minimal: the tray fills the window, the total sits centred below it,
+//! and one flat row of buttons builds a pool of dice that Space throws.
 
 use super::geometry::{DRAWABLE_SIDES, DieModel};
 use super::physics::{self, Placement, Throw};
 use super::render::{self, DieDraw, GlyphAtlas, Palette, TrayScene};
-use super::{DICE, Rolled, TRAYS, ink_for, roll_input};
+use super::{DICE, Rolled, TRAYS, ink_for, pool, roll_input};
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontId, Id, Key, Layout, Pos2, Rect, RichText,
     Sense, Stroke, StrokeKind, Vec2, pos2, vec2,
 };
+use roll::Modifier;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
@@ -15,7 +20,6 @@ use std::time::Instant;
 const SETTINGS_KEY: &str = "roll.theme";
 const INPUT_ID: &str = "roll.expression";
 const TRAY_CORNER: f32 = 10.0;
-const NARROW: f32 = 760.0;
 
 /// Theme choices, saved between sessions by eframe.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,7 +45,6 @@ struct Colors {
     bg: Color32,
     panel: Color32,
     panel_hi: Color32,
-    shadow: Color32,
     line: Color32,
     chip: Color32,
     text: Color32,
@@ -60,7 +63,6 @@ impl Colors {
                 bg: Color32::from_rgb(0xef, 0xe8, 0xe1),
                 panel: Color32::from_rgb(0xfb, 0xf8, 0xf5),
                 panel_hi: Color32::from_rgb(0xf1, 0xeb, 0xe5),
-                shadow: Color32::from_rgb(0xcf, 0xc3, 0xb8),
                 line: Color32::from_rgba_unmultiplied(60, 40, 30, 36),
                 chip: Color32::from_rgba_unmultiplied(60, 40, 30, 20),
                 text: Color32::from_rgb(0x2b, 0x21, 0x1c),
@@ -76,7 +78,6 @@ impl Colors {
                 bg: Color32::from_rgb(0x17, 0x11, 0x0f),
                 panel: Color32::from_rgb(0x22, 0x19, 0x15),
                 panel_hi: Color32::from_rgb(0x2e, 0x22, 0x1c),
-                shadow: Color32::from_rgb(0x0d, 0x09, 0x07),
                 line: Color32::from_rgba_unmultiplied(255, 255, 255, 20),
                 chip: Color32::from_rgba_unmultiplied(255, 255, 255, 20),
                 text: Color32::from_rgb(0xf4, 0xec, 0xe6),
@@ -124,7 +125,10 @@ pub struct DiceApp {
     models: HashMap<u32, DieModel>,
     atlas: GlyphAtlas,
     settings: Settings,
+    /// The prompt: a typed expression or a pool built with the buttons.
     input: String,
+    /// The prompt still holds the last roll, so the next die starts a new pool.
+    fresh: bool,
     last: Option<String>,
     queue: VecDeque<String>,
     animation: Option<Animation>,
@@ -132,8 +136,11 @@ pub struct DiceApp {
     table_scale: f32,
     shown: Shown,
     history: Vec<HistoryEntry>,
+    history_open: bool,
     theme_open: bool,
     tray_size: Vec2,
+    /// The felt on screen, where the history panel opens.
+    tray_rect: Rect,
 }
 
 impl DiceApp {
@@ -179,6 +186,7 @@ impl DiceApp {
             atlas,
             settings,
             input,
+            fresh: true,
             last: None,
             queue,
             animation: None,
@@ -186,24 +194,64 @@ impl DiceApp {
             table_scale: 1.0,
             shown: Shown::Idle,
             history: Vec::new(),
+            history_open: false,
             theme_open: false,
             tray_size: vec2(700.0, 450.0),
+            tray_rect: Rect::NOTHING,
         }
     }
 
+    /// Queue a roll; the prompt shows it until a new pool starts.
     fn request_roll(&mut self, text: &str) {
         let text = text.trim();
         if !text.is_empty() {
             self.last = Some(text.to_string());
             self.queue.push_back(text.to_string());
+            self.input = text.to_string();
+            self.fresh = true;
         }
+    }
+
+    /// Throw what the prompt holds.
+    fn throw(&mut self) {
+        let text = self.input.clone();
+        self.request_roll(&text);
+    }
+
+    /// A pool is waiting to be thrown.
+    fn pending(&self) -> bool {
+        !self.fresh && !self.input.trim().is_empty()
+    }
+
+    fn edit_pool(&mut self, f: impl FnOnce(&str) -> String) {
+        let base = if self.fresh { "" } else { self.input.as_str() };
+        self.input = f(base);
+        self.fresh = false;
+    }
+
+    /// A die button: add dice, or toggle advantage or disadvantage.
+    fn press(&mut self, button: &DieButton, count: u32) {
+        match button.modifier {
+            Some(m) => self.edit_pool(|t| pool::toggle_modifier(t, m)),
+            None => self.edit_pool(|t| pool::add_die(t, button.sides, count)),
+        }
+    }
+
+    /// The number shown while the dice tumble.
+    fn tumbling_total(&self) -> Option<i64> {
+        let anim = self.animation.as_ref()?;
+        Some(pool::tumbling_total(
+            anim.rolled.range,
+            anim.rolled.roll.total,
+            current_frame(anim),
+            anim.throw.frames.len(),
+        ))
     }
 
     /// Start the next queued roll if the tray is free.
     fn advance(&mut self) {
         if let Some(anim) = &self.animation {
-            let frame = (anim.started.elapsed().as_secs_f32() * physics::FPS) as usize;
-            if frame < anim.throw.frames.len() {
+            if current_frame(anim) < anim.throw.frames.len() {
                 return;
             }
             if let Some(anim) = self.animation.take() {
@@ -292,6 +340,65 @@ impl eframe::App for DiceApp {
     }
 }
 
+/// A button in the bottom row.
+struct DieButton {
+    label: &'static str,
+    sides: u32,
+    modifier: Option<Modifier>,
+}
+
+const BUTTONS: [DieButton; 8] = [
+    DieButton {
+        label: "d4",
+        sides: 4,
+        modifier: None,
+    },
+    DieButton {
+        label: "d6",
+        sides: 6,
+        modifier: None,
+    },
+    DieButton {
+        label: "d8",
+        sides: 8,
+        modifier: None,
+    },
+    DieButton {
+        label: "d10",
+        sides: 10,
+        modifier: None,
+    },
+    DieButton {
+        label: "d12",
+        sides: 12,
+        modifier: None,
+    },
+    DieButton {
+        label: "d20",
+        sides: 20,
+        modifier: None,
+    },
+    DieButton {
+        label: "adv",
+        sides: 20,
+        modifier: Some(Modifier::Advantage),
+    },
+    DieButton {
+        label: "dis",
+        sides: 20,
+        modifier: Some(Modifier::Disadvantage),
+    },
+];
+
+const DIGIT_KEYS: [Key; 6] = [
+    Key::Num1,
+    Key::Num2,
+    Key::Num3,
+    Key::Num4,
+    Key::Num5,
+    Key::Num6,
+];
+
 impl DiceApp {
     /// Lay out one frame and advance the roll queue.
     fn ui(&mut self, ctx: &egui::Context) {
@@ -300,43 +407,47 @@ impl DiceApp {
         self.keyboard(ctx);
 
         egui::TopBottomPanel::top("top")
-            .frame(egui::Frame::new().fill(colors.bg).inner_margin(12))
+            .frame(
+                egui::Frame::new()
+                    .fill(colors.bg)
+                    .inner_margin(egui::Margin {
+                        left: 16,
+                        right: 16,
+                        top: 10,
+                        bottom: 8,
+                    }),
+            )
             .show_separator_line(false)
             .show(ctx, |ui| self.top_bar(ui, &colors));
         egui::TopBottomPanel::bottom("bottom")
-            .frame(egui::Frame::new().fill(colors.bg).inner_margin(12))
+            .frame(
+                egui::Frame::new()
+                    .fill(colors.bg)
+                    .inner_margin(egui::Margin {
+                        left: 16,
+                        right: 16,
+                        top: 10,
+                        bottom: 14,
+                    }),
+            )
             .show_separator_line(false)
             .show(ctx, |ui| self.bottom_bar(ui, &colors));
-        if ctx.content_rect().width() >= NARROW {
-            egui::SidePanel::right("history")
-                .frame(
-                    egui::Frame::new()
-                        .fill(colors.bg)
-                        .inner_margin(egui::Margin {
-                            left: 0,
-                            right: 12,
-                            top: 0,
-                            bottom: 0,
-                        }),
-                )
-                .resizable(false)
-                .exact_width(212.0)
-                .show_separator_line(false)
-                .show(ctx, |ui| self.history_panel(ui, &colors));
-        }
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
                     .fill(colors.bg)
                     .inner_margin(egui::Margin {
-                        left: 12,
-                        right: 12,
+                        left: 16,
+                        right: 16,
                         top: 0,
                         bottom: 0,
                     }),
             )
             .show(ctx, |ui| self.tray(ui, &colors));
 
+        if self.history_open {
+            self.history_panel(ctx, &colors);
+        }
         if self.theme_open {
             self.theme_popup(ctx, &colors);
         }
@@ -350,111 +461,143 @@ impl DiceApp {
     fn keyboard(&mut self, ctx: &egui::Context) {
         let typing = ctx.memory(|m| m.has_focus(Id::new(INPUT_ID)));
         if ctx.input(|i| i.key_pressed(Key::Escape)) {
-            self.theme_open = false;
+            if self.theme_open || self.history_open {
+                self.theme_open = false;
+                self.history_open = false;
+            } else if !typing && self.pending() {
+                self.input.clear();
+                self.fresh = true;
+            }
+            return;
         }
         if typing || self.theme_open {
             return;
         }
-        if ctx.input(|i| i.key_pressed(Key::Slash)) {
-            ctx.memory_mut(|m| m.request_focus(Id::new(INPUT_ID)));
-        } else if ctx.input(|i| i.key_pressed(Key::R)) {
-            if let Some(last) = self.last.clone() {
-                self.request_roll(&last);
+        let (pressed, shift) = ctx.input(|i| {
+            let keys: Vec<Key> = i
+                .events
+                .iter()
+                .filter_map(|e| match e {
+                    egui::Event::Key {
+                        key, pressed: true, ..
+                    } => Some(*key),
+                    _ => None,
+                })
+                .collect();
+            (keys, i.modifiers.shift)
+        });
+        for key in pressed {
+            if let Some(i) = DIGIT_KEYS.iter().position(|k| *k == key) {
+                self.press(&BUTTONS[i], if shift { 2 } else { 1 });
+                continue;
+            }
+            match key {
+                Key::A => self.press(&BUTTONS[6], 1),
+                Key::D => self.press(&BUTTONS[7], 1),
+                Key::Plus | Key::Equals => self.edit_pool(|t| pool::add_bonus(t, 1)),
+                Key::Minus => self.edit_pool(|t| pool::add_bonus(t, -1)),
+                Key::Backspace if self.pending() => self.edit_pool(pool::remove_die),
+                Key::Enter | Key::Space => self.throw(),
+                Key::R => {
+                    if let Some(last) = self.last.clone() {
+                        self.request_roll(&last);
+                    }
+                }
+                Key::H => self.history_open = !self.history_open,
+                Key::T => self.theme_open = true,
+                Key::Slash => ctx.memory_mut(|m| m.request_focus(Id::new(INPUT_ID))),
+                _ => {}
             }
         }
     }
 
+    /// `› expression` on the left; history and theme icons on the right.
     fn top_bar(&mut self, ui: &mut egui::Ui, colors: &Colors) {
         ui.horizontal(|ui| {
             let focused = ui.memory(|m| m.has_focus(Id::new(INPUT_ID)));
-            egui::Frame::new()
-                .fill(colors.panel)
-                .stroke(Stroke::new(
-                    1.0,
-                    if focused {
-                        colors.accent.gamma_multiply(0.6)
+            let pending = self.pending();
+            ui.label(
+                RichText::new("›")
+                    .monospace()
+                    .size(18.0)
+                    .color(if focused || pending {
+                        colors.accent
                     } else {
-                        colors.line
-                    },
-                ))
-                .corner_radius(CornerRadius::same(255))
-                .inner_margin(egui::Margin::symmetric(10, 4))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new("roll")
-                                .monospace()
-                                .size(12.0)
-                                .color(colors.muted),
-                        );
-                        let edit = egui::TextEdit::singleline(&mut self.input)
-                            .id(Id::new(INPUT_ID))
-                            .hint_text(
-                                RichText::new("2d6+3, adv d20+5, preset…")
-                                    .color(colors.muted.gamma_multiply(0.75)),
-                            )
-                            .font(FontId::monospace(13.0))
-                            .frame(false)
-                            .desired_width(220.0)
-                            .show(ui);
-                        let enter =
-                            edit.response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                        let go = ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new("Roll").size(12.0).color(colors.muted),
-                                )
-                                .frame(false),
-                            )
-                            .on_hover_text("Roll the expression");
-                        if enter || go.clicked() {
-                            let text = self.input.clone();
-                            self.request_roll(&text);
-                        }
-                    });
-                });
+                        colors.muted
+                    }),
+            );
+            let width = (ui.available_width() - 150.0).max(120.0);
+            let edit = egui::TextEdit::singleline(&mut self.input)
+                .id(Id::new(INPUT_ID))
+                .hint_text(
+                    RichText::new("1–6 add dice · / type an expression")
+                        .color(colors.muted.gamma_multiply(0.75)),
+                )
+                .text_color(if focused || pending {
+                    colors.text
+                } else {
+                    colors.muted
+                })
+                .font(FontId::monospace(15.0))
+                .frame(false)
+                .desired_width(width)
+                .show(ui);
+            if edit.response.changed() {
+                self.fresh = false;
+            }
+            if edit.response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                self.throw();
+            }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let size = vec2(92.0, 28.0);
-                let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-                let hovered = response.hovered() || self.theme_open;
-                let painter = ui.painter();
-                painter.rect(
-                    rect,
-                    CornerRadius::same(255),
-                    colors.panel,
-                    Stroke::new(
-                        1.0,
-                        if hovered {
-                            colors.accent.gamma_multiply(0.7)
-                        } else {
-                            colors.line
-                        },
-                    ),
-                    StrokeKind::Inside,
-                );
-                let dot = |x: f32, c: [u8; 3]| {
-                    painter.circle(
-                        pos2(rect.left() + x, rect.center().y),
-                        7.0,
-                        rgb(c),
-                        Stroke::new(2.0, colors.panel),
-                    );
-                };
-                dot(16.0, self.settings.tray);
-                dot(27.0, self.settings.dice);
-                painter.text(
-                    pos2(rect.left() + 42.0, rect.center().y),
-                    Align2::LEFT_CENTER,
-                    "Theme",
-                    FontId::proportional(13.0),
-                    if hovered { colors.text } else { colors.muted },
-                );
-                if response.clicked() {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let theme = icon_button(ui, colors, self.theme_open, |painter, rect, _| {
+                    let dot = |x: f32, c: [u8; 3]| {
+                        painter.circle(
+                            pos2(rect.center().x + x, rect.center().y),
+                            6.0,
+                            rgb(c),
+                            Stroke::new(1.5, colors.bg),
+                        );
+                    };
+                    dot(-4.0, self.settings.tray);
+                    dot(4.0, self.settings.dice);
+                })
+                .on_hover_text("Theme (T)");
+                if theme.clicked() {
                     self.theme_open = !self.theme_open;
                 }
                 ui.ctx()
-                    .data_mut(|d| d.insert_temp(Id::new("roll.theme.anchor"), rect));
+                    .data_mut(|d| d.insert_temp(Id::new("roll.theme.anchor"), theme.rect));
+
+                let history = icon_button(ui, colors, self.history_open, |painter, rect, ink| {
+                    for dy in [-5.0, 0.0, 5.0] {
+                        let y = rect.center().y + dy;
+                        painter.line_segment(
+                            [
+                                pos2(rect.center().x - 7.0, y),
+                                pos2(rect.center().x + 7.0, y),
+                            ],
+                            Stroke::new(1.5, ink),
+                        );
+                    }
+                })
+                .on_hover_text("History (H)");
+                if history.clicked() {
+                    self.history_open = !self.history_open;
+                }
+
+                if pending && !focused {
+                    let roll = ui
+                        .add(
+                            egui::Label::new(RichText::new("roll").size(13.0).color(colors.muted))
+                                .sense(Sense::click()),
+                        )
+                        .on_hover_text("Throw (Space)");
+                    if roll.clicked() {
+                        self.throw();
+                    }
+                }
             });
         });
     }
@@ -464,72 +607,58 @@ impl DiceApp {
             .data(|d| d.get_temp(Id::new("roll.theme.anchor")))
             .unwrap_or(Rect::from_min_size(pos2(0.0, 0.0), vec2(0.0, 0.0)));
         let width = 330.0;
-        let area =
-            egui::Area::new(Id::new("roll.theme.panel"))
-                .order(egui::Order::Foreground)
-                .fixed_pos(pos2(anchor.right() - width, anchor.bottom() + 8.0))
-                .show(ctx, |ui| {
-                    egui::Frame::new()
-                        .fill(colors.panel)
-                        .stroke(Stroke::new(1.0, colors.line))
-                        .corner_radius(CornerRadius::same(14))
-                        .inner_margin(14)
-                        .shadow(egui::Shadow {
-                            offset: [0, 10],
-                            blur: 30,
-                            spread: 0,
-                            color: Color32::from_black_alpha(110),
-                        })
-                        .show(ui, |ui| {
-                            ui.set_width(width - 28.0);
-                            ui.spacing_mut().item_spacing.y = 8.0;
-                            heading(ui, "Appearance", colors);
-                            ui.horizontal(|ui| {
-                                for (label, light) in [("Dark", false), ("Light", true)] {
-                                    let selected = self.settings.light == light;
-                                    let button =
-                                        egui::Button::new(RichText::new(label).color(
-                                            if selected { colors.text } else { colors.muted },
-                                        ))
-                                        .fill(if selected {
-                                            colors.panel_hi
-                                        } else {
-                                            colors.panel
-                                        })
-                                        .stroke(Stroke::new(
-                                            1.0,
-                                            if selected { colors.accent } else { colors.line },
-                                        ))
-                                        .corner_radius(CornerRadius::same(8))
-                                        .min_size(vec2(126.0, 30.0));
-                                    if ui.add(button).clicked() {
-                                        self.settings.light = light;
-                                    }
-                                }
-                            });
-                            ui.add_space(4.0);
-                            heading(ui, "Tray", colors);
-                            swatches(ui, &TRAYS, &mut self.settings.tray, colors);
-                            ui.add_space(4.0);
-                            heading(ui, "Dice", colors);
-                            swatches(ui, &DICE, &mut self.settings.dice, colors);
-                            ui.add_space(4.0);
-                            if ui
-                                .add(
-                                    egui::Label::new(
-                                        RichText::new("Reset to defaults")
-                                            .underline()
-                                            .color(colors.muted)
-                                            .size(12.0),
-                                    )
-                                    .sense(Sense::click()),
-                                )
-                                .clicked()
-                            {
-                                self.settings = Settings::default();
+        let area = egui::Area::new(Id::new("roll.theme.panel"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(pos2(anchor.right() - width, anchor.bottom() + 8.0))
+            .show(ctx, |ui| {
+                popup_frame(colors).show(ui, |ui| {
+                    ui.set_width(width - 28.0);
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    ui.horizontal(|ui| {
+                        for (label, light) in [("Dark", false), ("Light", true)] {
+                            let selected = self.settings.light == light;
+                            let button =
+                                egui::Button::new(RichText::new(label).color(if selected {
+                                    colors.text
+                                } else {
+                                    colors.muted
+                                }))
+                                .fill(if selected {
+                                    colors.panel_hi
+                                } else {
+                                    colors.panel
+                                })
+                                .stroke(Stroke::new(
+                                    1.0,
+                                    if selected { colors.accent } else { colors.line },
+                                ))
+                                .corner_radius(CornerRadius::same(8))
+                                .min_size(vec2(146.0, 28.0));
+                            if ui.add(button).clicked() {
+                                self.settings.light = light;
                             }
-                        });
+                        }
+                    });
+                    heading(ui, "Tray", colors);
+                    swatches(ui, &TRAYS, &mut self.settings.tray, colors);
+                    heading(ui, "Dice", colors);
+                    swatches(ui, &DICE, &mut self.settings.dice, colors);
+                    if ui
+                        .add(
+                            egui::Label::new(
+                                RichText::new("Reset")
+                                    .underline()
+                                    .color(colors.muted)
+                                    .size(12.0),
+                            )
+                            .sense(Sense::click()),
+                        )
+                        .clicked()
+                    {
+                        self.settings = Settings::default();
+                    }
                 });
+            });
         let anchor_clicked = ctx.input(|i| {
             i.pointer.any_click() && i.pointer.interact_pos().is_some_and(|p| anchor.contains(p))
         });
@@ -555,12 +684,12 @@ impl DiceApp {
         );
         let inner = rim.shrink(12.0);
         self.tray_size = inner.size();
+        self.tray_rect = inner;
 
         let mut draws = Vec::new();
         let frame_placements;
         if let Some(anim) = &self.animation {
-            let f = ((anim.started.elapsed().as_secs_f32() * physics::FPS) as usize)
-                .min(anim.throw.frames.len().saturating_sub(1));
+            let f = current_frame(anim).min(anim.throw.frames.len().saturating_sub(1));
             frame_placements = anim.throw.frames.get(f).cloned().unwrap_or_default();
             for (die, placement) in anim.dice.iter().zip(&frame_placements) {
                 if let Some(model) = self.models.get(&die.sides) {
@@ -599,266 +728,343 @@ impl DiceApp {
             ui.painter().text(
                 inner.center(),
                 Align2::CENTER_CENTER,
-                "Pick a die below to roll",
+                if self.pending() {
+                    "Space or click to throw"
+                } else {
+                    "Pick dice below, then press Space"
+                },
                 FontId::proportional(15.0),
                 Color32::from_white_alpha(150),
             );
         }
-        ui.allocate_rect(rim, Sense::hover());
+        let response = ui.allocate_rect(rim, Sense::click());
+        if response.clicked() {
+            if self.history_open {
+                self.history_open = false;
+            } else if self.pending() {
+                self.throw();
+            }
+        }
     }
 
-    fn history_panel(&mut self, ui: &mut egui::Ui, colors: &Colors) {
-        ui.label(
-            RichText::new("HISTORY")
-                .size(11.0)
-                .strong()
-                .color(colors.muted),
-        );
-        ui.add_space(4.0);
+    /// Recent rolls over the top right of the tray; click one to roll it again.
+    fn history_panel(&mut self, ctx: &egui::Context, colors: &Colors) {
+        let width = 230.0;
+        let tray = self.tray_rect;
         let mut again = None;
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            for entry in &self.history {
-                let (rect, response) =
-                    ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
-                let painter = ui.painter();
-                painter.rect(
-                    rect,
-                    8.0,
-                    if response.hovered() {
-                        colors.panel_hi
-                    } else {
-                        colors.panel
-                    },
-                    Stroke::new(1.0, colors.line),
-                    StrokeKind::Inside,
-                );
-                let total = entry.total.to_string();
-                let galley =
-                    painter.layout_no_wrap(total, FontId::proportional(14.0), colors.total);
-                let total_x = rect.right() - 10.0 - galley.size().x;
-                painter.galley(
-                    pos2(total_x, rect.center().y - galley.size().y / 2.0),
-                    galley,
-                    colors.total,
-                );
-                let text_rect = Rect::from_min_max(
-                    pos2(rect.left() + 10.0, rect.top()),
-                    pos2(total_x - 8.0, rect.bottom()),
-                );
-                let mut job = egui::text::LayoutJob::single_section(
-                    entry.expression.clone(),
-                    egui::TextFormat::simple(FontId::monospace(12.0), colors.muted),
-                );
-                job.wrap = egui::text::TextWrapping::truncate_at_width(text_rect.width());
-                let galley = painter.layout_job(job);
-                painter.galley(
-                    pos2(text_rect.left(), rect.center().y - galley.size().y / 2.0),
-                    galley,
-                    colors.muted,
-                );
-                if response
-                    .on_hover_text(format!("Roll {} again", entry.input))
-                    .clicked()
-                {
-                    again = Some(entry.input.clone());
-                }
-                ui.add_space(2.0);
-            }
-        });
+        egui::Area::new(Id::new("roll.history.panel"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(pos2(tray.right() - width - 10.0, tray.top() + 10.0))
+            .show(ctx, |ui| {
+                popup_frame(colors).show(ui, |ui| {
+                    ui.set_width(width - 28.0);
+                    if self.history.is_empty() {
+                        ui.label(RichText::new("No rolls yet").size(13.0).color(colors.muted));
+                        return;
+                    }
+                    egui::ScrollArea::vertical()
+                        .max_height((tray.height() - 60.0).max(80.0))
+                        .show(ui, |ui| {
+                            for entry in &self.history {
+                                let (rect, response) = ui.allocate_exact_size(
+                                    vec2(ui.available_width(), 26.0),
+                                    Sense::click(),
+                                );
+                                let painter = ui.painter();
+                                if response.hovered() {
+                                    painter.rect_filled(rect, 6.0, colors.panel_hi);
+                                }
+                                let total = painter.layout_no_wrap(
+                                    entry.total.to_string(),
+                                    FontId::proportional(14.0),
+                                    colors.total,
+                                );
+                                let total_x = rect.right() - 8.0 - total.size().x;
+                                painter.galley(
+                                    pos2(total_x, rect.center().y - total.size().y / 2.0),
+                                    total,
+                                    colors.total,
+                                );
+                                let mut job = egui::text::LayoutJob::single_section(
+                                    entry.expression.clone(),
+                                    egui::TextFormat::simple(FontId::monospace(12.0), colors.muted),
+                                );
+                                job.wrap = egui::text::TextWrapping::truncate_at_width(
+                                    total_x - rect.left() - 16.0,
+                                );
+                                let text = painter.layout_job(job);
+                                painter.galley(
+                                    pos2(rect.left() + 8.0, rect.center().y - text.size().y / 2.0),
+                                    text,
+                                    colors.muted,
+                                );
+                                if response.clicked() {
+                                    again = Some(entry.input.clone());
+                                }
+                            }
+                        });
+                });
+            });
         if let Some(text) = again {
             self.request_roll(&text);
         }
     }
 
+    /// The result centred above one flat row of dice buttons.
     fn bottom_bar(&mut self, ui: &mut egui::Ui, colors: &Colors) {
-        let buttons: [(&str, u32, String); 8] = [
-            ("d4", 4, "d4".into()),
-            ("d6", 6, "d6".into()),
-            ("d8", 8, "d8".into()),
-            ("d10", 10, "d10".into()),
-            ("d12", 12, "d12".into()),
-            ("d20", 20, "d20".into()),
-            ("Adv", 20, "adv d20".into()),
-            ("Dis", 20, "dis d20".into()),
-        ];
-        let width = ui.available_width();
-        let button_w = ((width - 7.0 * 8.0 - 180.0) / 8.0).clamp(46.0, 72.0);
-        ui.horizontal(|ui| {
-            ui.set_min_height(78.0);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                let shift = ui.input(|i| i.modifiers.shift);
-                for (label, sides, expr) in buttons.iter().rev() {
-                    let response = self.die_button(ui, label, *sides, button_w, colors);
-                    let response = if expr.starts_with('d') {
-                        response.on_hover_text(format!("Roll 1{expr} (shift-click for 2{expr})"))
+        let (result, _) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::hover());
+        self.result_view(ui, result, colors);
+        ui.add_space(10.0);
+        self.buttons_row(ui, colors);
+    }
+
+    fn buttons_row(&mut self, ui: &mut egui::Ui, colors: &Colors) {
+        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
+        let font = FontId::proportional(14.0);
+        let icon = 18.0;
+        let gap = 6.0;
+        let separator = 22.0;
+        let widths: Vec<f32> = BUTTONS
+            .iter()
+            .map(|b| {
+                let text = ui
+                    .painter()
+                    .layout_no_wrap(b.label.to_string(), font.clone(), colors.text)
+                    .size()
+                    .x;
+                text + 20.0
+                    + if b.modifier.is_none() {
+                        icon + 6.0
                     } else {
-                        response.on_hover_text(format!("Roll {expr}"))
-                    };
-                    if response.clicked() {
-                        let text = if shift && expr.starts_with('d') {
-                            format!("2{expr}")
-                        } else {
-                            expr.clone()
-                        };
-                        self.request_roll(&text);
+                        0.0
                     }
-                }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    self.result_view(ui, colors);
-                });
-            });
-        });
+            })
+            .collect();
+        let total: f32 = widths.iter().sum::<f32>() + gap * 7.0 + separator;
+        let mut x = row.center().x - total / 2.0;
+        let pending = self.pending();
+        let modifier = pool::modifier(&self.input);
+        let shift = ui.input(|i| i.modifiers.shift);
+        let mut pressed = None;
+        for (i, (button, w)) in BUTTONS.iter().zip(&widths).enumerate() {
+            if i == 6 {
+                ui.painter().circle_filled(
+                    pos2(x - gap / 2.0 + separator / 2.0, row.center().y),
+                    1.5,
+                    colors.muted,
+                );
+                x += separator;
+            }
+            let rect = Rect::from_min_size(pos2(x, row.top()), vec2(*w, row.height()));
+            x += w + gap;
+            let response = ui.interact(rect, Id::new(("roll.button", i)), Sense::click());
+            let active = pending
+                && match button.modifier {
+                    Some(m) => modifier == m,
+                    None => pool::has_die(&self.input, button.sides),
+                };
+            let painter = ui.painter();
+            if response.hovered() || active {
+                painter.rect_filled(
+                    rect,
+                    8.0,
+                    if active {
+                        colors.accent.gamma_multiply(0.18)
+                    } else {
+                        colors.panel
+                    },
+                );
+            }
+            let mut text_x = rect.left() + 10.0;
+            if button.modifier.is_none() {
+                let icon_rect = Rect::from_center_size(
+                    pos2(text_x + icon / 2.0, rect.center().y),
+                    vec2(icon, icon),
+                );
+                draw_die_icon(painter, icon_rect, button.sides, rgb(self.settings.dice));
+                text_x += icon + 6.0;
+            }
+            painter.text(
+                pos2(text_x, rect.center().y),
+                Align2::LEFT_CENTER,
+                button.label,
+                font.clone(),
+                if active { colors.total } else { colors.text },
+            );
+            let hint = match button.modifier {
+                Some(_) => format!("Toggle {} ({})", button.label, &button.label[..1]),
+                None => format!("Add a {} ({}; shift-click for two)", button.label, i + 1),
+            };
+            if response.on_hover_text(hint).clicked() {
+                pressed = Some(i);
+            }
+        }
+        if let Some(i) = pressed {
+            self.press(&BUTTONS[i], if shift { 2 } else { 1 });
+        }
     }
 
-    fn die_button(
-        &self,
-        ui: &mut egui::Ui,
-        label: &str,
-        sides: u32,
-        width: f32,
-        colors: &Colors,
-    ) -> egui::Response {
-        let (rect, response) = ui.allocate_exact_size(vec2(width, 78.0), Sense::click());
-        let pressed = response.is_pointer_button_down_on();
-        let rect = if pressed {
-            rect.translate(vec2(0.0, 2.0))
-        } else {
-            rect
-        };
+    fn result_view(&self, ui: &egui::Ui, rect: Rect, colors: &Colors) {
         let painter = ui.painter();
-        painter.rect_filled(
-            rect.translate(vec2(0.0, if pressed { 1.0 } else { 3.0 })),
-            14.0,
-            colors.shadow,
-        );
-        painter.rect(
-            rect,
-            14.0,
-            if response.hovered() {
-                colors.panel_hi
-            } else {
-                colors.panel
-            },
-            Stroke::new(
-                1.0,
-                if response.hovered() {
-                    colors.accent.gamma_multiply(0.7)
-                } else {
-                    colors.line
-                },
-            ),
-            StrokeKind::Inside,
-        );
-        let icon =
-            Rect::from_center_size(pos2(rect.center().x, rect.top() + 28.0), vec2(34.0, 34.0));
-        draw_die_icon(painter, icon, sides, rgb(self.settings.dice));
-        painter.text(
-            pos2(rect.center().x, rect.bottom() - 17.0),
-            Align2::CENTER_CENTER,
-            label,
-            FontId::proportional(13.0),
-            colors.text,
-        );
-        response
-    }
-
-    fn result_view(&self, ui: &mut egui::Ui, colors: &Colors) {
+        let big = FontId::proportional(40.0);
+        if let Some(value) = self.tumbling_total() {
+            painter.text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                value.to_string(),
+                big,
+                colors.muted,
+            );
+            return;
+        }
         match &self.shown {
             Shown::Idle => {
-                if self.animation.is_none() {
-                    ui.label(
-                        RichText::new("R rerolls · / types an expression")
-                            .size(13.0)
-                            .color(colors.muted),
-                    );
-                }
+                painter.text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    "R again · H history · T theme · / type",
+                    FontId::proportional(13.0),
+                    colors.muted,
+                );
             }
             Shown::Error(message) => {
-                ui.label(RichText::new(message).size(15.0).strong().color(colors.bad));
+                painter.text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    message,
+                    FontId::proportional(15.0),
+                    colors.bad,
+                );
             }
             Shown::Result(rolled) => {
-                ui.label(
-                    RichText::new(rolled.roll.total.to_string())
-                        .size(40.0)
-                        .strong()
-                        .color(colors.total),
+                let total =
+                    painter.layout_no_wrap(rolled.roll.total.to_string(), big, colors.total);
+                let expression = painter.layout_no_wrap(
+                    rolled.expression.clone(),
+                    FontId::monospace(12.0),
+                    colors.muted,
                 );
-                ui.add_space(8.0);
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing = vec2(3.0, 3.0);
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(&rolled.expression)
-                                .monospace()
-                                .size(12.0)
-                                .color(colors.muted),
-                        )
-                        .truncate(),
-                    );
-                    ui.horizontal_wrapped(|ui| {
-                        let several = rolled.roll.attempts.len() > 1;
-                        for (i, attempt) in rolled.roll.attempts.iter().enumerate() {
-                            if i > 0 {
-                                ui.label(RichText::new("vs").size(12.0).color(colors.muted));
-                            }
-                            let lost = several && i != rolled.roll.chosen;
-                            for die in &attempt.dice {
-                                let mut text =
-                                    RichText::new(die.value.to_string()).monospace().size(13.0);
-                                text = if die.kept && !lost {
-                                    text.color(colors.text)
-                                } else {
-                                    text.color(colors.muted.gamma_multiply(0.8))
-                                };
-                                if !die.kept {
-                                    text = text.strikethrough();
-                                }
-                                egui::Frame::new()
-                                    .fill(colors.chip)
-                                    .corner_radius(CornerRadius::same(4))
-                                    .inner_margin(egui::Margin::symmetric(4, 0))
-                                    .show(ui, |ui| {
-                                        ui.label(text).on_hover_text(format!("d{}", die.sides))
-                                    });
-                            }
-                        }
-                        if rolled.flat_bonus != 0 {
-                            let sign = if rolled.flat_bonus > 0 { "+" } else { "−" };
-                            ui.label(
-                                RichText::new(format!("{sign} {}", rolled.flat_bonus.abs()))
-                                    .monospace()
-                                    .size(13.0)
-                                    .color(colors.text),
-                            );
-                        }
-                    });
-                    let mut notes = Vec::new();
-                    if !rolled.hidden_sides.is_empty() {
-                        let sizes: Vec<String> = rolled
-                            .hidden_sides
-                            .iter()
-                            .map(|s| format!("d{s}"))
-                            .collect();
-                        notes.push(format!("{} not shown in 3D", sizes.join(", ")));
-                    }
-                    if rolled.capped {
-                        notes.push(format!(
-                            "only the first {} dice are thrown",
-                            rolled.thrown.len()
-                        ));
-                    }
-                    if !notes.is_empty() {
-                        ui.label(
-                            RichText::new(notes.join(" · "))
-                                .size(11.0)
-                                .color(colors.muted),
-                        );
-                    }
-                });
+                let chips = chip_job(rolled, colors);
+                let chips = painter.layout_job(chips);
+                let notes = notes(rolled);
+                let notes = painter.layout_no_wrap(notes, FontId::proportional(11.0), colors.muted);
+                let side = expression.size().x.max(chips.size().x).max(notes.size().x);
+                let block = (total.size().x + 16.0 + side).min(rect.width());
+                let left = rect.center().x - block / 2.0;
+                painter.galley(
+                    pos2(left, rect.center().y - total.size().y / 2.0),
+                    total.clone(),
+                    colors.total,
+                );
+                let x = left + total.size().x + 16.0;
+                let lines = [expression, chips, notes];
+                let height: f32 = lines.iter().map(|g| g.size().y).sum::<f32>() + 6.0;
+                let mut y = rect.center().y - height / 2.0;
+                for galley in lines {
+                    let h = galley.size().y;
+                    painter.galley(pos2(x, y), galley, colors.text);
+                    y += h + 3.0;
+                }
             }
         }
     }
+}
+
+/// Dice as monospace values: dropped dice struck through, the losing
+/// attempt dimmed, then the bonus.
+fn chip_job(rolled: &Rolled, colors: &Colors) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    let font = FontId::monospace(14.0);
+    let plain = |color: Color32| egui::TextFormat::simple(font.clone(), color);
+    let several = rolled.roll.attempts.len() > 1;
+    for (i, attempt) in rolled.roll.attempts.iter().enumerate() {
+        if i > 0 {
+            job.append("  vs  ", 0.0, plain(colors.muted));
+        }
+        let lost = several && i != rolled.roll.chosen;
+        for (j, die) in attempt.dice.iter().enumerate() {
+            if j > 0 {
+                job.append(" ", 0.0, plain(colors.muted));
+            }
+            let mut format = plain(if die.kept && !lost {
+                colors.text
+            } else {
+                colors.muted.gamma_multiply(0.8)
+            });
+            format.background = colors.chip;
+            if !die.kept {
+                format.strikethrough = Stroke::new(1.0, colors.muted);
+            }
+            job.append(&format!(" {} ", die.value), 0.0, format);
+        }
+    }
+    if rolled.flat_bonus != 0 {
+        let sign = if rolled.flat_bonus > 0 { "+" } else { "−" };
+        job.append(
+            &format!("  {sign} {}", rolled.flat_bonus.abs()),
+            0.0,
+            plain(colors.text),
+        );
+    }
+    job
+}
+
+fn notes(rolled: &Rolled) -> String {
+    let mut notes = Vec::new();
+    if !rolled.hidden_sides.is_empty() {
+        let sizes: Vec<String> = rolled
+            .hidden_sides
+            .iter()
+            .map(|s| format!("d{s}"))
+            .collect();
+        notes.push(format!("{} not shown in 3D", sizes.join(", ")));
+    }
+    if rolled.capped {
+        notes.push(format!(
+            "only the first {} dice are thrown",
+            rolled.thrown.len()
+        ));
+    }
+    notes.join(" · ")
+}
+
+/// A borderless 30×30 icon that lights up on hover or while `on`.
+fn icon_button(
+    ui: &mut egui::Ui,
+    colors: &Colors,
+    on: bool,
+    paint: impl FnOnce(&egui::Painter, Rect, Color32),
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::click());
+    let lit = on || response.hovered();
+    if lit {
+        ui.painter().rect_filled(rect, 8.0, colors.panel);
+    }
+    paint(
+        ui.painter(),
+        rect,
+        if lit { colors.text } else { colors.muted },
+    );
+    response
+}
+
+fn popup_frame(colors: &Colors) -> egui::Frame {
+    egui::Frame::new()
+        .fill(colors.panel)
+        .stroke(Stroke::new(1.0, colors.line))
+        .corner_radius(CornerRadius::same(14))
+        .inner_margin(14)
+        .shadow(egui::Shadow {
+            offset: [0, 10],
+            blur: 30,
+            spread: 0,
+            color: Color32::from_black_alpha(110),
+        })
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn current_frame(anim: &Animation) -> usize {
+    (anim.started.elapsed().as_secs_f32() * physics::FPS) as usize
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -1168,11 +1374,61 @@ mod tests {
     }
 
     #[test]
+    fn keys_build_a_pool_that_space_throws() {
+        let ctx = egui::Context::default();
+        let mut app = app(None);
+        frame(
+            &mut app,
+            &ctx,
+            960.0,
+            vec![
+                key(Key::Num2),
+                key(Key::Num2),
+                key(Key::Num6),
+                key(Key::Plus),
+            ],
+        );
+        assert_eq!(app.input, "2d6+d20+1");
+        assert!(app.pending() && app.queue.is_empty() && app.animation.is_none());
+        frame(&mut app, &ctx, 960.0, vec![key(Key::Backspace)]);
+        assert_eq!(app.input, "2d6+1");
+        frame(&mut app, &ctx, 960.0, vec![key(Key::Space)]);
+        assert!(app.animation.is_some(), "Space throws the pool");
+        assert!(!app.pending());
+        assert_eq!(app.input, "2d6+1", "the prompt keeps the last roll");
+
+        frame(&mut app, &ctx, 960.0, vec![key(Key::A)]);
+        assert_eq!(app.input, "adv d20", "a new pool starts after a roll");
+        frame(&mut app, &ctx, 960.0, vec![key(Key::Escape)]);
+        assert!(app.input.is_empty());
+
+        frame(&mut app, &ctx, 960.0, vec![key(Key::H)]);
+        assert!(app.history_open);
+        frame(&mut app, &ctx, 960.0, vec![key(Key::Escape)]);
+        assert!(!app.history_open);
+        frame(&mut app, &ctx, 960.0, vec![key(Key::T)]);
+        assert!(app.theme_open);
+    }
+
+    #[test]
+    fn the_total_tumbles_while_the_dice_roll() {
+        let ctx = egui::Context::default();
+        let mut app = app(Some("3d6"));
+        frame(&mut app, &ctx, 960.0, Vec::new());
+        let value = app.tumbling_total().expect("in flight");
+        assert!((3..=18).contains(&value));
+        skip_animation(&mut app);
+        frame(&mut app, &ctx, 960.0, Vec::new());
+        assert!(app.tumbling_total().is_none());
+    }
+
+    #[test]
     fn light_theme_panel_and_narrow_window_render() {
         let ctx = egui::Context::default();
         let mut app = app(Some("d4+d10+d12+d20"));
         app.settings.light = true;
         app.theme_open = true;
+        app.history_open = true;
         frame(&mut app, &ctx, 600.0, Vec::new());
         skip_animation(&mut app);
         frame(&mut app, &ctx, 600.0, Vec::new());

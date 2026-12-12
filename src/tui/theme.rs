@@ -1,7 +1,7 @@
 //! Colours of the TUI, matching the `--3d` window's dark and light modes.
 
 use crate::dice3d::{DICE, TRAYS, ink_for};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Color, Style};
 
 /// Theme choices for this session (not saved).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -84,10 +84,6 @@ impl Colors {
 
     pub fn muted(&self) -> Style {
         Style::default().fg(self.muted)
-    }
-
-    pub fn heading(&self) -> Style {
-        Style::default().fg(self.muted).add_modifier(Modifier::BOLD)
     }
 }
 
