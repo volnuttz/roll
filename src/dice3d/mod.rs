@@ -11,8 +11,8 @@
 //! show the rolled values.
 
 mod app;
-mod geometry;
-mod physics;
+pub(crate) mod geometry;
+pub(crate) mod physics;
 mod render;
 
 use eframe::egui;
@@ -67,8 +67,68 @@ pub struct Rolled {
     pub hidden_sides: Vec<u32>,
 }
 
+/// Tray colours offered by the theme panels.
+pub(crate) const TRAYS: [(&str, [u8; 3]); 6] = [
+    ("Crimson", [0x9c, 0x1d, 0x22]),
+    ("Forest", [0x1f, 0x5a, 0x3a]),
+    ("Navy", [0x1d, 0x35, 0x63]),
+    ("Plum", [0x4f, 0x24, 0x59]),
+    ("Charcoal", [0x2b, 0x2b, 0x2e]),
+    ("Sand", [0xa8, 0x87, 0x5e]),
+];
+
+/// Dice colours offered by the theme panels.
+pub(crate) const DICE: [(&str, [u8; 3]); 7] = [
+    ("Ivory", [0xef, 0xe6, 0xd8]),
+    ("Onyx", [0x1d, 0x1d, 0x20]),
+    ("Ruby", [0xb3, 0x17, 0x2b]),
+    ("Sapphire", [0x1f, 0x4f, 0xb5]),
+    ("Emerald", [0x17, 0x80, 0x4a]),
+    ("Gold", [0xd9, 0xa5, 0x20]),
+    ("Amethyst", [0x6b, 0x3f, 0xa0]),
+];
+
+/// Black or white, whichever reads better on `c`.
+pub(crate) fn ink_for(c: [u8; 3]) -> [u8; 3] {
+    let lin = |v: u8| {
+        let x = f32::from(v) / 255.0;
+        if x <= 0.039_28 {
+            x / 12.92
+        } else {
+            ((x + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let luminance = 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+    if luminance > 0.35 {
+        [0, 0, 0]
+    } else {
+        [255, 255, 255]
+    }
+}
+
 /// Resolve presets, parse, roll, and print the result to the terminal.
 pub fn roll_input(
+    input: &str,
+    presets: &HashMap<String, String>,
+    rng: &mut impl rand::Rng,
+) -> Result<Rolled, String> {
+    let rolled = roll_quiet(input, presets, rng)?;
+    println!("{}", summary(&rolled));
+    Ok(rolled)
+}
+
+/// One-line terminal summary such as `2d6+1 => [4, 2] (+1) = 7`.
+pub(crate) fn summary(rolled: &Rolled) -> String {
+    format!(
+        "{} => {} = {}",
+        rolled.expression,
+        breakdown(&rolled.roll, rolled.flat_bonus),
+        rolled.roll.total
+    )
+}
+
+/// Like [`roll_input`], without printing: for the full-screen TUI.
+pub(crate) fn roll_quiet(
     input: &str,
     presets: &HashMap<String, String>,
     rng: &mut impl rand::Rng,
@@ -79,11 +139,6 @@ pub fn roll_input(
         .map_or(input, String::as_str);
     let expr = parse_expr(resolved).map_err(|e| e.to_string())?;
     let roll = roll_detailed(&expr, rng);
-    println!(
-        "{expr} => {} = {}",
-        breakdown(&roll, expr.flat_bonus),
-        roll.total
-    );
     let (thrown, capped, hidden_sides) = thrown_dice(&roll);
     Ok(Rolled {
         input: input.to_string(),

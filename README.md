@@ -153,40 +153,38 @@ works normally with presets.
 
 ### Interactive TUI
 
-Use `--tui` / `-t` to launch a full-screen terminal interface:
+Use `--tui` / `-t` for a full-screen terminal version of the 3D dice window,
+drawn in ASCII:
 
 ```
 roll --tui
-roll adv d20+5 --tui   # opens TUI with expression pre-filled
+roll adv d20+5 --tui   # rolls the expression as soon as the TUI opens
+roll fireball --tui    # preset names work too
 ```
 
-The TUI has three screens:
-
-- **Roller** — type a dice expression and press Enter to roll. Results show
-  individual dice with natural-max/natural-min highlighting, plus an
-  auto-generated distribution chart. A presets sidebar (Tab) lets you browse
-  and roll saved presets.
-- **History** — scrollable log of all rolls from the current session (F2).
-- **Help** — key binding reference overlay (F1).
-
-#### Key bindings
+It has the same layout as the window: an expression box and **Theme** button
+on top, a felt tray in the middle with the roll history beside it, and the dice
+buttons and result at the bottom. Dice are thrown with the same physics as
+`--3d` and drawn as shaded ASCII polyhedra that tumble across the tray; the
+number on each top face is the rolled value, and dice that do not count
+(dropped by a keep rule, or in the losing advantage roll) are dimmed. The
+history panel is shown when the terminal is at least 96 columns wide.
 
 | Key | Action |
 |---|---|
-| `Enter` | Roll the current expression |
-| `Tab` | Toggle presets sidebar |
-| `F1` | Toggle help overlay |
-| `F2` | Open history screen |
-| `Up` / `Down` | Navigate input history (Roller) |
-| `Left` / `Right` | Move cursor within input |
-| `j` / `k` | Navigate presets list (when sidebar focused) |
-| `d` | Delete selected preset (press twice to confirm) |
-| `[` / `]` | Move distribution target left / right |
-| `PageUp` / `PageDown` | Scroll history (History screen) |
-| `Ctrl+A` / `Ctrl+E` | Move cursor to start / end of input |
-| `Ctrl+U` | Clear input line |
-| `Esc` | Dismiss error, close sidebar/overlay, or quit |
+| `1` to `6` | Roll a d4, d6, d8, d10, d12 or d20 |
+| `a` / `d` | Roll `adv d20` / `dis d20` |
+| `r` | Roll the last roll again |
+| `/`, `i` or `Enter` | Type an expression or preset name; `Enter` rolls it, `Esc` leaves the box |
+| `Up` / `Down` | Pick a history entry (`Enter` rolls it again); in the box, browse typed expressions |
+| `t` | Open the theme panel: arrows choose dark or light mode and the tray and dice colours |
+| `q` / `Esc` | Quit (`Esc` first closes the theme panel or clears the history selection) |
 | `Ctrl+C` | Quit immediately |
+
+The mouse works too: click a die button (shift-click for two dice), the
+expression box, **Roll**, **Theme**, a colour, or a history entry. Every roll is
+printed in the terminal when the TUI closes. Theme choices last for the session
+only. The TUI uses 24-bit colour; most modern terminals support it.
 
 ### 3D dice window
 
