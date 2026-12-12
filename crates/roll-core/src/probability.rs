@@ -56,6 +56,10 @@ impl ProbabilityQuery {
 /// Returns `None` when the expression is too complex for analytical computation
 /// (i.e. advantage/disadvantage is active, or any group uses a keep rule).
 #[must_use]
+#[deprecated(
+    since = "0.2.0",
+    note = "use `exact_query_probability` with `ProbabilityQuery::AtLeast`"
+)]
 pub fn exact_probability(expr: &DiceExpr, target: i64) -> Option<f64> {
     exact_query_probability(expr, ProbabilityQuery::AtLeast(target))
 }
@@ -99,6 +103,10 @@ pub fn exact_query_probability(expr: &DiceExpr, query: ProbabilityQuery) -> Opti
 
 /// Estimate the probability of rolling at least `target` using Monte Carlo simulation.
 #[must_use]
+#[deprecated(
+    since = "0.2.0",
+    note = "use `estimate_query_probability` with `ProbabilityQuery::AtLeast`"
+)]
 pub fn estimate_probability(expr: &DiceExpr, target: i64, sims: u64, rng: &mut impl Rng) -> f64 {
     estimate_query_probability(expr, ProbabilityQuery::AtLeast(target), sims, rng)
 }
@@ -142,41 +150,41 @@ mod tests {
     #[test]
     fn exact_probability_d6_at_least_1_is_100_percent() {
         let expr = parse_expr("d6").unwrap();
-        let p = exact_probability(&expr, 1).unwrap();
+        let p = exact_query_probability(&expr, ProbabilityQuery::AtLeast(1)).unwrap();
         assert!((p - 1.0).abs() < f64::EPSILON);
     }
 
     #[test]
     fn exact_probability_d6_at_least_7_is_0_percent() {
         let expr = parse_expr("d6").unwrap();
-        let p = exact_probability(&expr, 7).unwrap();
+        let p = exact_query_probability(&expr, ProbabilityQuery::AtLeast(7)).unwrap();
         assert!(p.abs() < f64::EPSILON);
     }
 
     #[test]
     fn exact_probability_d6_at_least_4_is_50_percent() {
         let expr = parse_expr("d6").unwrap();
-        let p = exact_probability(&expr, 4).unwrap();
+        let p = exact_query_probability(&expr, ProbabilityQuery::AtLeast(4)).unwrap();
         assert!((p - 0.5).abs() < 1e-10);
     }
 
     #[test]
     fn exact_probability_returns_none_for_advantage() {
         let expr = parse_expr("adv d20").unwrap();
-        assert!(exact_probability(&expr, 15).is_none());
+        assert!(exact_query_probability(&expr, ProbabilityQuery::AtLeast(15)).is_none());
     }
 
     #[test]
     fn exact_probability_returns_none_for_keep() {
         let expr = parse_expr("4d6kh3").unwrap();
-        assert!(exact_probability(&expr, 10).is_none());
+        assert!(exact_query_probability(&expr, ProbabilityQuery::AtLeast(10)).is_none());
     }
 
     #[test]
     fn exact_probability_2d6_known_value() {
         // P(2d6 >= 7) = 21/36 = 7/12
         let expr = parse_expr("2d6").unwrap();
-        let p = exact_probability(&expr, 7).unwrap();
+        let p = exact_query_probability(&expr, ProbabilityQuery::AtLeast(7)).unwrap();
         assert!((p - 7.0 / 12.0).abs() < 1e-10);
     }
 
@@ -184,7 +192,7 @@ mod tests {
     fn exact_probability_with_flat_bonus() {
         // P(d6+3 >= 7) = P(d6 >= 4) = 3/6 = 0.5
         let expr = parse_expr("d6+3").unwrap();
-        let p = exact_probability(&expr, 7).unwrap();
+        let p = exact_query_probability(&expr, ProbabilityQuery::AtLeast(7)).unwrap();
         assert!((p - 0.5).abs() < 1e-10);
     }
 
@@ -193,7 +201,7 @@ mod tests {
         // Sum of P(2d6 >= k) - P(2d6 >= k+1) across all outcomes should equal 1.
         // Equivalently, P(2d6 >= 2) should be 1.0.
         let expr = parse_expr("2d6").unwrap();
-        let p = exact_probability(&expr, 2).unwrap();
+        let p = exact_query_probability(&expr, ProbabilityQuery::AtLeast(2)).unwrap();
         assert!((p - 1.0).abs() < 1e-10);
     }
 
@@ -224,7 +232,7 @@ mod tests {
     fn probability_d6_at_least_1_is_100_percent() {
         let expr = parse_expr("d6").unwrap();
         let mut rng = seeded_rng();
-        let p = estimate_probability(&expr, 1, 10_000, &mut rng);
+        let p = estimate_query_probability(&expr, ProbabilityQuery::AtLeast(1), 10_000, &mut rng);
         assert!((p - 1.0).abs() < f64::EPSILON);
     }
 
@@ -232,7 +240,7 @@ mod tests {
     fn probability_d6_at_least_7_is_0_percent() {
         let expr = parse_expr("d6").unwrap();
         let mut rng = seeded_rng();
-        let p = estimate_probability(&expr, 7, 10_000, &mut rng);
+        let p = estimate_query_probability(&expr, ProbabilityQuery::AtLeast(7), 10_000, &mut rng);
         assert!(p.abs() < f64::EPSILON);
     }
 
@@ -240,7 +248,21 @@ mod tests {
     fn probability_d6_at_least_4_roughly_50_percent() {
         let expr = parse_expr("d6").unwrap();
         let mut rng = seeded_rng();
-        let p = estimate_probability(&expr, 4, 100_000, &mut rng);
+        let p = estimate_query_probability(&expr, ProbabilityQuery::AtLeast(4), 100_000, &mut rng);
         assert!((p - 0.5).abs() < 0.02);
+    }
+
+    #[test]
+    #[expect(deprecated, reason = "the deprecated shortcuts still work")]
+    fn at_least_shortcuts_match_the_query_functions() {
+        let expr = parse_expr("2d6+1").unwrap();
+        assert_eq!(
+            exact_probability(&expr, 8),
+            exact_query_probability(&expr, ProbabilityQuery::AtLeast(8))
+        );
+        let shortcut = estimate_probability(&expr, 8, 500, &mut seeded_rng());
+        let query =
+            estimate_query_probability(&expr, ProbabilityQuery::AtLeast(8), 500, &mut seeded_rng());
+        assert!((shortcut - query).abs() < f64::EPSILON);
     }
 }

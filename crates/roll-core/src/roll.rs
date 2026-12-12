@@ -17,7 +17,17 @@ use crate::{ParseError, parse_expr};
 /// For groups with a [`Keep`] rule, only the kept dice are included in the inner
 /// `Vec`; the total already reflects the keep logic.
 #[must_use]
+#[deprecated(
+    since = "0.2.0",
+    note = "use `roll_detailed`, which records every die, or `roll_value` for the total"
+)]
 pub fn roll_once(expr: &DiceExpr, rng: &mut impl Rng) -> (i64, Vec<Vec<u32>>) {
+    roll_kept(expr, rng)
+}
+
+/// [`roll_once`] without the deprecation: the total and the kept dice per
+/// group.
+fn roll_kept(expr: &DiceExpr, rng: &mut impl Rng) -> (i64, Vec<Vec<u32>>) {
     let mut total: i64 = expr.flat_bonus;
     let mut all_rolls = Vec::new();
 
@@ -55,40 +65,57 @@ pub fn roll_once(expr: &DiceExpr, rng: &mut impl Rng) -> (i64, Vec<Vec<u32>>) {
 #[must_use]
 pub fn roll_value(expr: &DiceExpr, rng: &mut impl Rng) -> i64 {
     match expr.modifier {
-        Modifier::None => roll_once(expr, rng).0,
+        Modifier::None => roll_kept(expr, rng).0,
         Modifier::Advantage => {
-            let a = roll_once(expr, rng).0;
-            let b = roll_once(expr, rng).0;
+            let a = roll_kept(expr, rng).0;
+            let b = roll_kept(expr, rng).0;
             a.max(b)
         }
         Modifier::Disadvantage => {
-            let a = roll_once(expr, rng).0;
-            let b = roll_once(expr, rng).0;
+            let a = roll_kept(expr, rng).0;
+            let b = roll_kept(expr, rng).0;
             a.min(b)
         }
     }
 }
 
-/// Roll with detailed output, returning the total and a human-readable breakdown.
+/// The result of [`roll_verbose`]: the total and the kept dice as text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[non_exhaustive]
+pub struct VerboseRoll {
+    /// The final result, after keep rules, advantage or disadvantage, and the
+    /// flat bonus.
+    pub total: i64,
+    /// The kept dice of each group, such as `[3, 5] + [2]`; both attempts,
+    /// joined by `vs`, with advantage or disadvantage. The flat bonus is not
+    /// included.
+    pub breakdown: String,
+}
+
+/// Roll with detailed output: the total and a human-readable breakdown.
 #[must_use]
-pub fn roll_verbose(expr: &DiceExpr, rng: &mut impl Rng) -> (i64, String) {
+pub fn roll_verbose(expr: &DiceExpr, rng: &mut impl Rng) -> VerboseRoll {
     match expr.modifier {
         Modifier::None => {
-            let (total, rolls) = roll_once(expr, rng);
-            (total, format_rolls(&rolls))
+            let (total, rolls) = roll_kept(expr, rng);
+            VerboseRoll {
+                total,
+                breakdown: format_kept(&rolls),
+            }
         }
         Modifier::Advantage | Modifier::Disadvantage => {
-            let (a, rolls_a) = roll_once(expr, rng);
-            let (b, rolls_b) = roll_once(expr, rng);
+            let (a, rolls_a) = roll_kept(expr, rng);
+            let (b, rolls_b) = roll_kept(expr, rng);
             let total = if expr.modifier == Modifier::Advantage {
                 a.max(b)
             } else {
                 a.min(b)
             };
-            (
+            VerboseRoll {
                 total,
-                format!("{} vs {}", format_rolls(&rolls_a), format_rolls(&rolls_b)),
-            )
+                breakdown: format!("{} vs {}", format_kept(&rolls_a), format_kept(&rolls_b)),
+            }
         }
     }
 }
@@ -211,7 +238,16 @@ pub fn roll(input: &str) -> Result<DetailedRoll, ParseError> {
 
 /// Format roll results as a human-readable string like `[3, 5] + [2]`.
 #[must_use]
+#[deprecated(
+    since = "0.2.0",
+    note = "formats `roll_once`'s output; use `roll_verbose` or format `roll_detailed`'s dice"
+)]
 pub fn format_rolls(rolls: &[Vec<u32>]) -> String {
+    format_kept(rolls)
+}
+
+/// [`format_rolls`] without the deprecation.
+fn format_kept(rolls: &[Vec<u32>]) -> String {
     rolls
         .iter()
         .map(|group| {
@@ -224,6 +260,7 @@ pub fn format_rolls(rolls: &[Vec<u32>]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::{format_kept, roll_kept};
     use crate::*;
     use alloc::vec;
     use std::prelude::rust_2024::*;
@@ -235,7 +272,7 @@ mod tests {
         let expr = parse_expr("2d6").unwrap();
         let mut rng = seeded_rng();
         for _ in 0..100 {
-            let (total, rolls) = roll_once(&expr, &mut rng);
+            let (total, rolls) = roll_kept(&expr, &mut rng);
             assert!((2..=12).contains(&total));
             assert_eq!(rolls.len(), 1);
             assert_eq!(rolls[0].len(), 2);
@@ -250,7 +287,7 @@ mod tests {
         let expr = parse_expr("1d6+10").unwrap();
         let mut rng = seeded_rng();
         for _ in 0..100 {
-            let (total, _) = roll_once(&expr, &mut rng);
+            let (total, _) = roll_kept(&expr, &mut rng);
             assert!((11..=16).contains(&total));
         }
     }
@@ -260,7 +297,7 @@ mod tests {
         let expr = parse_expr("4d6kh3").unwrap();
         let mut rng = seeded_rng();
         for _ in 0..100 {
-            let (total, rolls) = roll_once(&expr, &mut rng);
+            let (total, rolls) = roll_kept(&expr, &mut rng);
             // Only 3 dice kept
             assert_eq!(rolls[0].len(), 3);
             // Kept dice are sorted descending
@@ -278,7 +315,7 @@ mod tests {
         let expr = parse_expr("4d6kl1").unwrap();
         let mut rng = seeded_rng();
         for _ in 0..100 {
-            let (total, rolls) = roll_once(&expr, &mut rng);
+            let (total, rolls) = roll_kept(&expr, &mut rng);
             assert_eq!(rolls[0].len(), 1);
             assert!((1..=6).contains(&total));
         }
@@ -335,7 +372,7 @@ mod tests {
     fn roll_verbose_includes_rolls() {
         let expr = parse_expr("2d6").unwrap();
         let mut rng = seeded_rng();
-        let (_, detail) = roll_verbose(&expr, &mut rng);
+        let detail = roll_verbose(&expr, &mut rng).breakdown;
         assert!(detail.starts_with('['));
         assert!(detail.contains(']'));
     }
@@ -344,7 +381,7 @@ mod tests {
     fn roll_verbose_advantage_shows_vs() {
         let expr = parse_expr("adv d20").unwrap();
         let mut rng = seeded_rng();
-        let (_, detail) = roll_verbose(&expr, &mut rng);
+        let detail = roll_verbose(&expr, &mut rng).breakdown;
         assert!(detail.contains("vs"));
     }
 
@@ -356,7 +393,7 @@ mod tests {
         let expr = parse_expr("4d6kh3").unwrap();
         let mut rng = seeded_rng();
         for _ in 0..20 {
-            let (_, detail) = roll_verbose(&expr, &mut rng);
+            let detail = roll_verbose(&expr, &mut rng).breakdown;
             // Detail looks like "[a, b, c]"; split on ',' to count dice
             let inner = detail.trim_start_matches('[').trim_end_matches(']');
             assert_eq!(
@@ -371,12 +408,12 @@ mod tests {
 
     #[test]
     fn format_rolls_single_group() {
-        assert_eq!(format_rolls(&[vec![3, 5]]), "[3, 5]");
+        assert_eq!(format_kept(&[vec![3, 5]]), "[3, 5]");
     }
 
     #[test]
     fn format_rolls_multiple_groups() {
-        assert_eq!(format_rolls(&[vec![3, 5], vec![2]]), "[3, 5] + [2]");
+        assert_eq!(format_kept(&[vec![3, 5], vec![2]]), "[3, 5] + [2]");
     }
 
     // ── roll_detailed ────────────────────────────────────────────────────────

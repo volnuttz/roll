@@ -17,7 +17,7 @@ The repository is a Cargo workspace with two published packages:
 | `crates/roll-core/src/error.rs` | `ParseError` and `ParseErrorKind`. |
 | `crates/roll-core/src/expr.rs` | `DiceExpr`, `DiceGroup`, `Keep`, `Modifier`, `Display`, and the `DiceExpr` methods. |
 | `crates/roll-core/src/parse.rs` | `parse_expr()` and `FromStr`, with byte spans for errors and the total range check. |
-| `crates/roll-core/src/roll.rs` | Rolling: `roll_once`, `roll_value`, `roll_verbose`, `roll_detailed`, `roll()` and their result types. |
+| `crates/roll-core/src/roll.rs` | Rolling: `roll_value`, `roll_verbose`, `roll_detailed`, `roll()`, their result types, and the deprecated `roll_once` and `format_rolls`. |
 | `crates/roll-core/src/stats.rs` | `RollStats` and `roll_stats()`. |
 | `crates/roll-core/src/distribution.rs` | Simulated distributions and the text histogram. |
 | `crates/roll-core/src/probability.rs` | `ProbabilityQuery`, exact (convolution) and simulated probabilities. |
@@ -63,7 +63,15 @@ crate for `thumbv7em-none-eabi` and `wasm32-unknown-unknown`, and tests it with
 no features and with all of them.
 
 `ParseError` carries a `#[non_exhaustive]` `ParseErrorKind` and a byte span of
-the input, so new error kinds are not breaking changes. Parsing lowercases
+the input, so new error kinds are not breaking changes. `Keep`, `Modifier`,
+`ProbabilityQuery` and the result structs (`RollStats`, `DieRoll`,
+`RollAttempt`, `DetailedRoll`, `VerboseRoll`) are `#[non_exhaustive]` too, so
+new variants and fields can ship in minor versions; `Keep`, `Modifier` and
+`ProbabilityQuery` implement `Display`, so callers can print them without a
+`match`. Every public item is documented (`#![warn(missing_docs)]`). Results
+are named structs, not tuples; `roll_once`, `format_rolls`,
+`exact_probability` and `estimate_probability` are deprecated and wait for
+removal in a breaking release. Parsing lowercases
 with `to_ascii_lowercase()`, which keeps byte offsets, so spans index the
 caller's string. `DiceExpr` has methods (`roll`, `roll_total`, `stats`,
 `exact_probability`, `estimate_probability`, `distribution`) that wrap the free
@@ -77,11 +85,12 @@ CLI arguments
   -> normal roll | probability | distribution | REPL | TUI | 3D window
 ```
 
-Normal rolls use `roll_verbose()` for output or `roll_value()` where only a
+Normal rolls use `roll_verbose()` (a `VerboseRoll`) for output or `roll_value()` where only a
 total is needed. `roll_stats()` supplies analytical minimum, maximum, and mean
 (used by the 3D window, and available to library users).
-Probability requests use `exact_probability()` when supported, otherwise
-`estimate_probability()`; full histograms use `compute_distribution()` and
+Probability requests use `exact_query_probability()` when supported, otherwise
+`estimate_query_probability()`, and print the `ProbabilityQuery` with its
+`Display`; full histograms use `compute_distribution()` and
 `render_distribution()`.
 
 Both front ends build rolls the same way: dice buttons and shortcuts edit the

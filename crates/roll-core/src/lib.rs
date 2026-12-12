@@ -74,16 +74,16 @@ pub use distribution::{compute_distribution, render_distribution};
 pub use error::{ParseError, ParseErrorKind};
 pub use expr::{DiceExpr, DiceGroup, Keep, Modifier};
 pub use parse::parse_expr;
-pub use probability::{
-    ProbabilityQuery, estimate_probability, estimate_query_probability, exact_probability,
-    exact_query_probability,
-};
+pub use probability::{ProbabilityQuery, estimate_query_probability, exact_query_probability};
+#[expect(deprecated, reason = "re-exported until they are removed")]
+pub use probability::{estimate_probability, exact_probability};
 #[cfg(feature = "std")]
 pub use roll::roll;
 pub use roll::{
-    DetailedRoll, DieRoll, RollAttempt, format_rolls, roll_detailed, roll_once, roll_value,
-    roll_verbose,
+    DetailedRoll, DieRoll, RollAttempt, VerboseRoll, roll_detailed, roll_value, roll_verbose,
 };
+#[expect(deprecated, reason = "re-exported until they are removed")]
+pub use roll::{format_rolls, roll_once};
 pub use stats::{RollStats, roll_stats};
 
 /// The generator every unit test starts from.

@@ -2,7 +2,7 @@
 //! distribution, printed to stdout.
 
 use roll::{
-    ParseError, ProbabilityQuery, compute_distribution, estimate_query_probability,
+    ParseError, ProbabilityQuery, VerboseRoll, compute_distribution, estimate_query_probability,
     exact_query_probability, parse_expr, render_distribution, roll_verbose,
 };
 
@@ -48,7 +48,11 @@ pub(crate) fn handle_expression(
             );
         }
     } else {
-        let (result, detail) = roll_verbose(&expr, rng);
+        let VerboseRoll {
+            total: result,
+            breakdown: detail,
+            ..
+        } = roll_verbose(&expr, rng);
         if expr.flat_bonus != 0 {
             println!("{expr} => {detail} ({:+}) = {result}", expr.flat_bonus);
         } else {
