@@ -33,7 +33,7 @@ body:
   - type: textarea
     id: window
     attributes:
-      label: 3D window details (for `--3d` problems)
+      label: GUI window details (for `--gui` problems)
       description: >-
         Desktop session (X11 or Wayland on Linux), GPU and driver, and any error
         printed in the terminal. A screenshot helps.

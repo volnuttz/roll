@@ -50,13 +50,14 @@ struct Cli {
 
     /// Open a window and roll animated 3D dice
     #[arg(
-        long = "3d",
+        long,
+        short = 'g',
         conflicts_with_all = [
             "dist", "prob_ge", "prob_eq", "prob_le", "prob_range",
             "repl", "tui",
         ]
     )]
-    three_d: bool,
+    gui: bool,
 }
 
 fn parse_probability_range(value: &str) -> Result<(i64, i64), String> {
@@ -192,7 +193,7 @@ fn run_repl(rng: &mut impl rand::Rng) {
 
 // ── 3D dice ───────────────────────────────────────────────────────────────────
 
-fn run_3d(input: &str) {
+fn run_gui(input: &str) {
     let initial = (!input.is_empty()).then(|| input.to_string());
     if let Err(e) = dice3d::run(initial) {
         eprintln!("3D dice error: {e}");
@@ -249,8 +250,8 @@ fn main() {
 
     // -- 3D dice window --
 
-    if cli.three_d {
-        run_3d(&input);
+    if cli.gui {
+        run_gui(&input);
         return;
     }
 

@@ -1,4 +1,4 @@
-//! Rendering: an ASCII version of the `--3d` window.
+//! Rendering: an ASCII version of the `--gui` window.
 //!
 //! Minimal on purpose: a borderless prompt, the tray, the total and one row of
 //! dice buttons. Everything else (history, theme) is a key or a small glyph.

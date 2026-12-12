@@ -1,4 +1,4 @@
-//! Colours of the TUI, matching the `--3d` window's dark and light modes.
+//! Colours of the TUI, matching the `--gui` window's dark and light modes.
 
 use crate::dice3d::{DICE, TRAYS, ink_for};
 use ratatui::style::{Color, Style};

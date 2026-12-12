@@ -20,7 +20,7 @@ cargo run -- 2d10+4
 ```
 
 For interactive work, use `cargo run -- --tui` in a real terminal, or
-`cargo run -- --3d` for the 3D dice window. No system packages are needed to
+`cargo run -- --gui` for the 3D dice window. No system packages are needed to
 build either; the window loads X11/Wayland and GPU drivers at run time.
 
 The first build takes several minutes because of the GUI and physics crates.

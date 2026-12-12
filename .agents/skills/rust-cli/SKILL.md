@@ -11,7 +11,7 @@ window work.
 1. Identify the affected layer: `crates/roll-core/src/lib.rs` (the
    `roll-core` library) for core behavior, `src/main.rs`
    for command-line behavior, `src/tui/` for terminal UI state,
-   events, and rendering, or `src/dice3d/` for the `--3d` window (app/UI in
+   events, and rendering, or `src/dice3d/` for the `--gui` window (app/UI in
    `app.rs`, die models in `geometry.rs`, physics in `physics.rs`, GPU drawing
    in `render.rs` and `shader.wgsl`).
 2. Preserve deterministic tests where possible. Random behavior should be
@@ -32,9 +32,9 @@ window work.
    non-interactive terminal. TUI screen changes update the snapshots in
    `src/tui/snapshots/`: run `INSTA_UPDATE=always cargo test`, then review
    the `.snap` diff.
-6. For `--3d` changes on a headless Linux machine, run the window under a
+6. For `--gui` changes on a headless Linux machine, run the window under a
    virtual display and capture it, for example
-   `Xvfb :99 & DISPLAY=:99 cargo run -- --3d d20` then
+   `Xvfb :99 & DISPLAY=:99 cargo run -- --gui d20` then
    `DISPLAY=:99 import -window root shot.png` (ImageMagick). `xdotool` can click
    buttons. Software rendering is slow to start; wait a few seconds.
    For automated coverage, the tests in `src/dice3d/app/tests.rs` build the app
@@ -50,4 +50,4 @@ Compatibility notes:
 - Exact probability intentionally falls back to Monte Carlo for unsupported
   expressions such as advantage/disadvantage and keep rules.
 - The 3D window never decides results: it rolls with `roll_detailed()` and only
-  steers the die labels. Keep it that way so `--3d` matches every other mode.
+  steers the die labels. Keep it that way so `--gui` matches every other mode.
