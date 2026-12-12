@@ -35,7 +35,7 @@ window work.
    `Xvfb :99 & DISPLAY=:99 cargo run -- --3d d20` then
    `DISPLAY=:99 import -window root shot.png` (ImageMagick). `xdotool` can click
    buttons. Software rendering is slow to start; wait a few seconds.
-   For automated coverage, the tests in `src/dice3d/app.rs` build the app
+   For automated coverage, the tests in `src/dice3d/app/tests.rs` build the app
    with `DiceApp::with_atlas` (no GPU) and drive `DiceApp::ui` through a
    headless `egui::Context`. Extend those tests for new UI behaviour.
 

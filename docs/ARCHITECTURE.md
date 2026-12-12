@@ -25,7 +25,11 @@ The repository is a Cargo workspace with two published packages:
 | `src/tui/ui.rs` | Ratatui rendering of the prompt and controls, tray, centred result, button row, and history overlay. |
 | `src/tui/theme.rs` | TUI colours, matching the 3D window's dark and light modes. |
 | `src/dice3d/mod.rs` | `--3d` entry point: window options, rolling with `roll_detailed()`, terminal output, and choosing which dice are thrown. |
-| `src/dice3d/app.rs` | egui application: prompt, tray, centred result, dice button row, history and theme panels, keyboard shortcuts, roll queue, and animation playback. |
+| `src/dice3d/app/mod.rs` | egui application state and transitions: prompt and dice pool, roll queue, animation playback, history, and the dice buttons. |
+| `src/dice3d/app/event.rs` | Keyboard shortcuts for the window. |
+| `src/dice3d/app/ui.rs` | Drawing the window: prompt, tray, centred result, dice button row, and the history and theme panels. |
+| `src/dice3d/app/theme.rs` | Window colours and saved theme settings. |
+| `src/dice3d/app/tests.rs` | Headless tests that drive the window through egui frames. |
 | `src/dice3d/pool.rs` | Building a roll one die at a time in the prompt text (add or remove dice, advantage, bonus), and the tumbling total shown while dice roll; shared by the window and the TUI. |
 | `src/dice3d/geometry.rs` | Polyhedral die models (d4–d20), faces, label placement, and label steering so a chosen face shows a chosen value. |
 | `src/dice3d/physics.rs` | rapier3d throw simulation, recorded ahead of time, and detection of the face that lands on top. |
@@ -112,5 +116,6 @@ face's number. Rolls are printed to the terminal after the TUI closes.
 ## Change boundaries
 
 Parser changes affect the public expression language and should include tests
-in `crates/roll-core/src/lib.rs` and examples in `docs/DICE-SYNTAX.md`. TUI changes should keep
-state transitions in `app.rs`/`event.rs` separate from rendering in `ui.rs`.
+in `crates/roll-core/src/lib.rs` and examples in `docs/DICE-SYNTAX.md`. TUI
+and 3D window changes should keep state transitions in `app`/`event` separate
+from rendering in `ui`.
