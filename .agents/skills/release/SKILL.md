@@ -9,7 +9,7 @@ Read `docs/RELEASING.md` before changing a release or distribution workflow.
 
 Release invariants:
 
-- `Cargo.toml` is the single version source; release tags must be `v<version>`.
+- `crates/roll-cli/Cargo.toml` is the single version source; release tags must be `v<version>`.
 - Run the complete Rust validation suite and `cargo publish --dry-run` before a
   real publish.
 - Publish to crates.io from the final commit, then create and push its matching

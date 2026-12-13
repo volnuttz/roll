@@ -24,7 +24,7 @@ For interactive work, use `cargo run -- --tui` in a real terminal, or
 build either; the window loads X11/Wayland and GPU drivers at run time.
 
 The first build takes several minutes because of the GUI and physics crates.
-The physics crates are optimised even in debug builds (see `Cargo.toml`) so
+The physics crates are optimised even in debug builds (see the root `Cargo.toml`) so
 throws stay smooth during development.
 
 ## Before opening a pull request

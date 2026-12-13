@@ -25,11 +25,11 @@ workflow can use a repository environment and trusted publishing.
 
 ## Release checklist
 
-1. Create a release branch and update `version` in `Cargo.toml`. If
+1. Create a release branch and update `version` in `crates/roll-cli/Cargo.toml`. If
    `crates/roll-core` changed since its last release, bump its `version` in
    `crates/roll-core/Cargo.toml` too (semver: a breaking API change bumps the
    minor version while it is 0.x) and the matching `roll-core` requirement in
-   the root `Cargo.toml`. Regenerate `Cargo.lock` through Cargo if needed, and
+   `crates/roll-cli/Cargo.toml`. Regenerate `Cargo.lock` through Cargo if needed, and
    update the Unreleased changelog.
 2. Open a pull request into `main`; do not bypass its required quality,
    dependency-policy, and platform checks.
@@ -112,5 +112,5 @@ gh workflow run release.yml -f tag=v0.4.0
 ```
 
 Manual retries check out the immutable tag rather than building from `main`.
-If the tag does not match `Cargo.toml`, the workflow deliberately stops before
+If the tag does not match `crates/roll-cli/Cargo.toml`, the workflow deliberately stops before
 creating a release.

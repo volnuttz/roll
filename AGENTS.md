@@ -4,7 +4,7 @@
 
 `rollcli` is a Rust command-line dice roller. The Cargo workspace publishes
 two crates: `roll-core` (`crates/roll-core/`), the `no_std` dice library for
-integrations, and `rollcli` (the repository root), whose executable and
+integrations, and `rollcli` (`crates/roll-cli/`), whose executable and
 library are named `roll`; that library re-exports `roll-core`.
 
 ## Working agreement
@@ -50,10 +50,10 @@ cargo bench --bench physics
 - `docs/ARCHITECTURE.md`: crates, module boundaries and command flow.
 - `crates/roll-core/`: the dice library (parser, rolls, probability).
 - `docs/DICE-SYNTAX.md`: public dice-expression language reference.
-- `src/main.rs` and `src/cli/`: flags, one-off rolls and probabilities, and
+- `crates/roll-cli/src/main.rs` and `crates/roll-cli/src/cli/`: flags, one-off rolls and probabilities, and
   the REPL.
-- `src/gui/`: the `--gui` window (egui app, wgpu renderer). `src/tui/`: the
-  `--tui` terminal UI. Both build on `src/shared/` (rolling, the prompt's dice
+- `crates/roll-cli/src/gui/`: the `--gui` window (egui app, wgpu renderer). `crates/roll-cli/src/tui/`: the
+  `--tui` terminal UI. Both build on `crates/roll-cli/src/shared/` (rolling, the prompt's dice
   pool, colours, and in `sim/` the die geometry and rapier3d physics). See the
   module table in `docs/ARCHITECTURE.md`.
 - `.github/workflows/quality.yml`: pull-request and main-branch validation

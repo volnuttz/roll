@@ -3,7 +3,7 @@
 [![crates.io](https://img.shields.io/crates/v/rollcli.svg)](https://crates.io/crates/rollcli)
 [![roll-core on docs.rs](https://img.shields.io/docsrs/roll-core?label=roll-core%20docs)](https://docs.rs/roll-core)
 [![Quality](https://github.com/volnuttz/roll/actions/workflows/quality.yml/badge.svg)](https://github.com/volnuttz/roll/actions/workflows/quality.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/volnuttz/roll/blob/main/LICENSE)
 
 **Dice for tabletop RPGs, from a one-line roll in your shell to a tray of 3D
 dice on your desktop.**
@@ -14,13 +14,13 @@ total came about. It can also tell you how likely a result is, exactly where
 the maths allows and by simulation where it does not, before you commit to
 that attack or that saving throw.
 
-![roll --gui: a red felt tray with a d4, d6, d8, d10, d12 and d20 totalling 29 and a row of dice buttons](docs/images/3d-window.png)
+![roll --gui: a red felt tray with a d4, d6, d8, d10, d12 and d20 totalling 29 and a row of dice buttons](https://raw.githubusercontent.com/volnuttz/roll/main/docs/images/3d-window.png)
 
 ## Features
 
 - **Familiar dice notation:** dice groups, flat bonuses, advantage and
   disadvantage, keep-highest and keep-lowest
-  ([full syntax](docs/DICE-SYNTAX.md)).
+  ([full syntax](https://github.com/volnuttz/roll/blob/main/docs/DICE-SYNTAX.md)).
 - **Transparent results:** every die is printed, dropped dice included, so a
   roll is never a black box.
 - **Probabilities:** the chance of at least, at most, exactly or within a
@@ -234,7 +234,7 @@ glow work as in the TUI.
 | `T` or the colour dots | Open the theme panel |
 | `Esc` | Close a panel, or clear the roll |
 
-![Advantage: two d20s, the losing 1 dimmed and the kept 7 counted](docs/images/3d-advantage.png)
+![Advantage: two d20s, the losing 1 dimmed and the kept 7 counted](https://raw.githubusercontent.com/volnuttz/roll/main/docs/images/3d-advantage.png)
 
 `roll` decides every result with the same random number generator as normal
 rolls and prints each one in the terminal, with dice dropped by `kh`/`kl`
@@ -248,7 +248,7 @@ colour picker. The numbers on the dice turn
 black or white automatically for contrast, and the choice is remembered for the
 next session.
 
-![Light mode with a navy tray, ruby dice and the theme panel open; the 2 dropped by 4d6kh3 is struck through](docs/images/3d-light-theme.png)
+![Light mode with a navy tray, ruby dice and the theme panel open; the 2 dropped by 4d6kh3 is struck through](https://raw.githubusercontent.com/volnuttz/roll/main/docs/images/3d-light-theme.png)
 
 d4, d6, d8, d10, d12 and d20 are thrown in 3D, up to 30 dice per roll. Other
 d100 is thrown as two d10s, a tens die (`00` to `90`) and a units die (`00`
@@ -283,8 +283,8 @@ This repository is a Cargo workspace with two crates:
 
 | Crate | Path | What it is |
 |---|---|---|
-| [`roll-core`](crates/roll-core/README.md) | `crates/roll-core/` | The dice library: parser, roller, probability and statistics. `no_std` (`core` + `alloc`), depends only on `rand` and optional `serde`. |
-| `rollcli` | repository root | The `roll` executable (CLI, REPL, TUI and 3D window) and a `roll` library that re-exports `roll-core`. |
+| [`roll-core`](https://github.com/volnuttz/roll/blob/main/crates/roll-core/README.md) | `crates/roll-core/` | The dice library: parser, roller, probability and statistics. `no_std` (`core` + `alloc`), depends only on `rand` and optional `serde`. |
+| `rollcli` | `crates/roll-cli/` | The `roll` executable (CLI, REPL, TUI and 3D window) and a `roll` library that re-exports `roll-core`. |
 
 ### Using roll as a library
 
@@ -319,7 +319,7 @@ match roll_core::parse_expr("2d6+3x") {
 }
 ```
 
-See the [roll-core README](crates/roll-core/README.md), the example in
+See the [roll-core README](https://github.com/volnuttz/roll/blob/main/crates/roll-core/README.md), the example in
 `crates/roll-core/examples/basic.rs` (`cargo run -p roll-core --example basic`)
 and the [API documentation on docs.rs](https://docs.rs/roll-core). The
 `rollcli` package still exposes the same API as `roll` (`use roll::parse_expr`),
@@ -341,20 +341,20 @@ cargo clippy --all-targets -- -D warnings
 ```
 
 The first build takes a few minutes because of the GUI and physics crates.
-`AGENTS.md` and [Contributing](docs/CONTRIBUTING.md) list the remaining
+`AGENTS.md` and [Contributing](https://github.com/volnuttz/roll/blob/main/docs/CONTRIBUTING.md) list the remaining
 checks (`roll-core` without default features, the WebAssembly build,
 benchmarks and `cargo deny`).
 
 ### Where things live
 
 - `crates/roll-core/src/`: parsing, rolling, exact and simulated probability.
-- `src/cli/`: flags, one-off rolls and probabilities, and the REPL.
-- `src/tui/` and `src/gui/`: the terminal UI and the 3D window, both built on
-  `src/shared/` (rolling, the dice pool, colours, die geometry and physics).
+- `crates/roll-cli/src/cli/`: flags, one-off rolls and probabilities, and the REPL.
+- `crates/roll-cli/src/tui/` and `crates/roll-cli/src/gui/`: the terminal UI and the 3D window, both built on
+  `crates/roll-cli/src/shared/` (rolling, the dice pool, colours, die geometry and physics).
 
-[Architecture](docs/ARCHITECTURE.md) explains the module boundaries and how a
+[Architecture](https://github.com/volnuttz/roll/blob/main/docs/ARCHITECTURE.md) explains the module boundaries and how a
 command flows through them. Contributions are welcome: read
-[Contributing](docs/CONTRIBUTING.md) before opening a pull request.
+[Contributing](https://github.com/volnuttz/roll/blob/main/docs/CONTRIBUTING.md) before opening a pull request.
 
 ## License
 
@@ -364,9 +364,9 @@ the Hack licence and the SIL Open Font License.
 
 ## Documentation
 
-- [Dice expression syntax](docs/DICE-SYNTAX.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Contributing](docs/CONTRIBUTING.md)
-- [Release process](docs/RELEASING.md)
-- [Security policy](docs/SECURITY.md)
-- [Changelog](docs/CHANGELOG.md)
+- [Dice expression syntax](https://github.com/volnuttz/roll/blob/main/docs/DICE-SYNTAX.md)
+- [Architecture](https://github.com/volnuttz/roll/blob/main/docs/ARCHITECTURE.md)
+- [Contributing](https://github.com/volnuttz/roll/blob/main/docs/CONTRIBUTING.md)
+- [Release process](https://github.com/volnuttz/roll/blob/main/docs/RELEASING.md)
+- [Security policy](https://github.com/volnuttz/roll/blob/main/docs/SECURITY.md)
+- [Changelog](https://github.com/volnuttz/roll/blob/main/docs/CHANGELOG.md)

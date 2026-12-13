@@ -9,10 +9,10 @@ Use this skill for parser, rolling, probability, CLI, TUI, or 3D
 window work.
 
 1. Identify the affected layer: `crates/roll-core/src/` (the `roll-core`
-   library: `parse.rs`, `roll.rs`, `probability.rs`, ...) for core behavior, `src/main.rs` and `src/cli/`
-   for command-line behavior, `src/tui/` for terminal UI state,
-   events, and rendering, `src/gui/` for the `--gui` window (app/UI in
-   `app/`, GPU drawing in `render.rs` and `shader.wgsl`), or `src/shared/` for
+   library: `parse.rs`, `roll.rs`, `probability.rs`, ...) for core behavior, `crates/roll-cli/src/main.rs` and `crates/roll-cli/src/cli/`
+   for command-line behavior, `crates/roll-cli/src/tui/` for terminal UI state,
+   events, and rendering, `crates/roll-cli/src/gui/` for the `--gui` window (app/UI in
+   `app/`, GPU drawing in `render.rs` and `shader.wgsl`), or `crates/roll-cli/src/shared/` for
    what both front ends use: `sim/` (die models in `geometry.rs`, physics in
    `physics.rs`), `session.rs` (rolling and the thrown dice), `pool.rs` (the
    prompt's dice pool) and `palette.rs` (colours).
@@ -32,14 +32,14 @@ window work.
 5. Smoke-test a changed command with `cargo run -- <expression>` when it is
    safe and non-interactive. Do not attempt a full TUI smoke test in a
    non-interactive terminal. TUI screen changes update the snapshots in
-   `src/tui/snapshots/`: run `INSTA_UPDATE=always cargo test`, then review
+   `crates/roll-cli/src/tui/snapshots/`: run `INSTA_UPDATE=always cargo test`, then review
    the `.snap` diff.
 6. For `--gui` changes on a headless Linux machine, run the window under a
    virtual display and capture it, for example
    `Xvfb :99 & DISPLAY=:99 cargo run -- --gui d20` then
    `DISPLAY=:99 import -window root shot.png` (ImageMagick). `xdotool` can click
    buttons. Software rendering is slow to start; wait a few seconds.
-   For automated coverage, the tests in `src/gui/app/tests.rs` build the app
+   For automated coverage, the tests in `crates/roll-cli/src/gui/app/tests.rs` build the app
    with `DiceApp::with_atlas` (no GPU) and drive `DiceApp::ui` through a
    headless `egui::Context`. Extend those tests for new UI behaviour.
 
