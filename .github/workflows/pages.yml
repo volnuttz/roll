@@ -1,15 +1,24 @@
 name: GitHub Pages
 
 # Builds crates/roll-web (the 3D dice window in the browser) and deploys it to
-# https://volnuttz.github.io/roll/ for each release tag, so the site matches
-# the latest release. Run it by hand to deploy main.
+# https://volnuttz.github.io/roll/ whenever main changes code the page is built
+# from, so the site always runs the latest main. Run it by hand to redeploy.
 #
 # One-time setup (docs/RELEASING.md): Settings → Pages → Source: GitHub
-# Actions, and allow `v*` tags in Settings → Environments → github-pages.
+# Actions. The github-pages environment allows main by default.
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths:
+      - 'crates/roll-core/**'
+      - 'crates/roll-cli/src/gui/**'
+      - 'crates/roll-cli/src/shared/**'
+      - 'crates/roll-web/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.cargo/**'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:

@@ -5,6 +5,11 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Changed
+
+- The web version at <https://volnuttz.github.io/roll/> now updates whenever
+  `main` changes, instead of only with each release.
+
 ## 0.8.0
 
 The 3D dice tray now also runs in the browser, at

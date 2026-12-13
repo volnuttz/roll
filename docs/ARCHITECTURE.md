@@ -77,7 +77,7 @@ depends on neither egui, wgpu nor the terminal.
 | `crates/roll-web/index.html` | The page; [Trunk](https://trunkrs.dev) builds it into `dist/` with the wasm and its JavaScript loader. |
 | `crates/roll-web/Trunk.toml` | Trunk settings: the `/roll/` base path and pinned tool versions. |
 | `crates/roll-web/serve.py` | Serves `dist/` at `/roll/` for local testing. |
-| `.github/workflows/pages.yml` | Builds the site on each `v*` tag (or by hand) and deploys it to GitHub Pages. |
+| `.github/workflows/pages.yml` | Builds the site when `main` changes its sources (or by hand) and deploys it to GitHub Pages. |
 
 `roll-web` does not depend on `rollcli`. A published crate cannot depend on
 an unpublished one, and the window code is not public API of `rollcli`, so

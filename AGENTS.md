@@ -79,4 +79,4 @@ cd crates/roll-web && trunk build --release --cargo-profile web-release && pytho
 - `.github/workflows/release.yml`: builds and publishes binaries from version
   tags.
 - `.github/workflows/pages.yml`: builds `roll-web` with Trunk and deploys it to
-  GitHub Pages from version tags.
+  GitHub Pages on pushes to `main` that touch its sources.
