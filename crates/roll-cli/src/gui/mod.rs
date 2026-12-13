@@ -51,6 +51,7 @@ impl std::error::Error for StartError {
 /// # Errors
 ///
 /// When the window cannot open, or a [`StartError`] once it has.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn run(initial: Option<String>) -> Result<(), eframe::Error> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -70,4 +71,32 @@ pub fn run(initial: Option<String>) -> Result<(), eframe::Error> {
             Ok(Box::new(app))
         }),
     )
+}
+
+/// Start the dice app in a browser `<canvas>`. `initial` is rolled once it is
+/// ready.
+///
+/// # Errors
+///
+/// When eframe cannot start in the canvas, for example without WebGPU or
+/// WebGL2.
+#[cfg(target_arch = "wasm32")]
+pub async fn run_web(
+    canvas: web_sys::HtmlCanvasElement,
+    initial: Option<String>,
+) -> Result<(), wasm_bindgen::JsValue> {
+    let options = eframe::WebOptions {
+        depth_buffer: 24,
+        ..Default::default()
+    };
+    eframe::WebRunner::new()
+        .start(
+            canvas,
+            options,
+            Box::new(move |cc| {
+                let app = app::DiceApp::new(cc, initial)?;
+                Ok(Box::new(app))
+            }),
+        )
+        .await
 }

@@ -30,7 +30,7 @@ jobs:
         shell: bash
         run: |
           tag="${{ inputs.tag || github.ref_name }}"
-          version=$(sed -nE 's/^version = "([^"]+)"/\1/p' Cargo.toml | head -n 1)
+          version=$(sed -nE 's/^version = "([^"]+)"/\1/p' crates/roll-cli/Cargo.toml | head -n 1)
           test -n "$version"
           test "v$version" = "$tag"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"

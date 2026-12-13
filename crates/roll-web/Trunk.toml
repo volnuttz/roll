@@ -1,0 +1,11 @@
+# Built and served under /roll/, as on GitHub Pages
+# (https://volnuttz.github.io/roll/). See README.md.
+trunk-version = "^0.22.2"
+
+[build]
+public_url = "/roll/"
+locked = true
+
+[tools]
+# wasm-bindgen follows Cargo.lock; pin wasm-opt so builds are repeatable.
+wasm_opt = "version_131"

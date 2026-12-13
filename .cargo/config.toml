@@ -1,0 +1,6 @@
+# The browser build (crates/roll-web): getrandom 0.3 needs this cfg, as well
+# as its `wasm_js` feature, to use the browser's crypto.getRandomValues. It
+# only affects builds for wasm32-unknown-unknown. A RUSTFLAGS environment
+# variable replaces these flags, so include the cfg there too if you set it.
+[target.wasm32-unknown-unknown]
+rustflags = ['--cfg', 'getrandom_backend="wasm_js"']

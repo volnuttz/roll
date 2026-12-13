@@ -1,0 +1,79 @@
+name: GitHub Pages
+
+# Builds crates/roll-web (the 3D dice window in the browser) and deploys it to
+# https://volnuttz.github.io/roll/ for each release tag, so the site matches
+# the latest release. Run it by hand to deploy main.
+#
+# One-time setup (docs/RELEASING.md): Settings → Pages → Source: GitHub
+# Actions, and allow `v*` tags in Settings → Environments → github-pages.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; let a running one finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      TRUNK_VERSION: 0.22.2
+      # SHA-256 of trunk-x86_64-unknown-linux-gnu.tar.gz, as GitHub lists it
+      # for that release asset.
+      TRUNK_SHA256: 26fca8a9952e46cd7d8b8b9a2e2c1786c090fc14b8e10b6678ab4d0f9f1a385f
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-${{ runner.arch }}-rust-1.88.0-pages-${{ hashFiles('Cargo.lock') }}
+      - name: Install the wasm32 target
+        run: rustup target add wasm32-unknown-unknown
+      - name: Install trunk
+        shell: bash
+        run: |
+          curl -sSfL -o trunk.tgz \
+            "https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${TRUNK_SHA256}  trunk.tgz" | sha256sum -c -
+          tar -xzf trunk.tgz -C "$HOME/.cargo/bin" trunk
+          trunk --version
+      - name: Build the site
+        working-directory: crates/roll-web
+        run: trunk build --release --cargo-profile web-release
+      - name: Report the download size
+        shell: bash
+        working-directory: crates/roll-web/dist
+        run: |
+          {
+            echo "| File | Size | gzip |"
+            echo "| --- | ---: | ---: |"
+            for f in *; do
+              echo "| \`$f\` | $(stat -c %s "$f") | $(gzip -9 -c "$f" | wc -c) |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: crates/roll-web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

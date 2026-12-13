@@ -2,10 +2,16 @@
 
 ## Project
 
-`rollcli` is a Rust command-line dice roller. The Cargo workspace publishes
-two crates: `roll-core` (`crates/roll-core/`), the `no_std` dice library for
-integrations, and `rollcli` (the repository root), whose executable and
-library are named `roll`; that library re-exports `roll-core`.
+`rollcli` is a Rust command-line dice roller. The Cargo workspace has three
+crates, and only the first two are published on crates.io:
+
+- `roll-core` (`crates/roll-core/`): the `no_std` dice library for
+  integrations. Published.
+- `rollcli` (`crates/roll-cli/`): the executable and library named `roll`;
+  the library re-exports `roll-core`. Published.
+- `roll-web` (`crates/roll-web/`): the 3D window as a web page on GitHub
+  Pages. `publish = false`, version `0.0.0`: never bump, package or publish
+  it.
 
 ## Working agreement
 
@@ -23,6 +29,11 @@ library are named `roll`; that library re-exports `roll-core`.
 - Keep `roll-core` `no_std` (`core` + `alloc`) and free of front-end
   dependencies; it depends only on `rand` and optional `serde`. CLI, TUI and
   3D window dependencies belong to `rollcli`.
+- Keep `crates/roll-cli/src/gui/` and `crates/roll-cli/src/shared/`
+  browser-safe: `roll-web` compiles them for wasm32 with `#[path]`. Use
+  `web_time::Instant`; put native-only code behind
+  `#[cfg(not(target_arch = "wasm32"))]`; add any new dependency they use to
+  `crates/roll-web/Cargo.toml` too.
 - New dependencies must pass `cargo deny check licenses bans sources`. Prefer a
   scoped exception in `deny.toml` over widening the allow list.
 
@@ -43,6 +54,9 @@ cargo run -p roll-core --example basic
 # benchmarks (criterion; reports in target/criterion/):
 cargo bench -p roll-core
 cargo bench --bench physics
+# roll-web (not in default-members; wasm32 only):
+cargo clippy -p roll-web --target wasm32-unknown-unknown -- -D warnings
+cd crates/roll-web && trunk build --release --cargo-profile web-release && python3 serve.py
 ```
 
 ## Code map
@@ -50,15 +64,19 @@ cargo bench --bench physics
 - `docs/ARCHITECTURE.md`: crates, module boundaries and command flow.
 - `crates/roll-core/`: the dice library (parser, rolls, probability).
 - `docs/DICE-SYNTAX.md`: public dice-expression language reference.
-- `src/main.rs` and `src/cli/`: flags, one-off rolls and probabilities, and
+- `crates/roll-cli/src/main.rs` and `crates/roll-cli/src/cli/`: flags, one-off rolls and probabilities, and
   the REPL.
-- `src/gui/`: the `--gui` window (egui app, wgpu renderer). `src/tui/`: the
-  `--tui` terminal UI. Both build on `src/shared/` (rolling, the prompt's dice
+- `crates/roll-cli/src/gui/`: the `--gui` window (egui app, wgpu renderer). `crates/roll-cli/src/tui/`: the
+  `--tui` terminal UI. Both build on `crates/roll-cli/src/shared/` (rolling, the prompt's dice
   pool, colours, and in `sim/` the die geometry and rapier3d physics). See the
   module table in `docs/ARCHITECTURE.md`.
 - `.github/workflows/quality.yml`: pull-request and main-branch validation
   (format, clippy, tests on Linux/macOS/Windows, coverage, packaging).
 - `.github/workflows/dependency-audit.yml`: `cargo audit` and `cargo deny`
   licence, ban and source policy (`deny.toml`).
+- `crates/roll-web/`: the web entry point (`src/lib.rs`), `index.html`,
+  `Trunk.toml` and `serve.py`; see its `README.md`.
 - `.github/workflows/release.yml`: builds and publishes binaries from version
   tags.
+- `.github/workflows/pages.yml`: builds `roll-web` with Trunk and deploys it to
+  GitHub Pages from version tags.
