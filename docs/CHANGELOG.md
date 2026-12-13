@@ -5,6 +5,13 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## 0.8.0
+
+The 3D dice tray now also runs in the browser, at
+<https://volnuttz.github.io/roll/>. Natural 1s get a clear blue ring to match
+the gold ring of a natural 20. [`roll-core`](https://crates.io/crates/roll-core)
+is unchanged at 0.2.0.
+
 ### Added
 
 - The 3D dice tray runs in the browser at <https://volnuttz.github.io/roll/>,
