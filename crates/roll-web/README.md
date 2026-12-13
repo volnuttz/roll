@@ -11,7 +11,8 @@ and the rapier3d physics. Rolls come from the same
 > **Not on crates.io.** Unlike `roll-core` and `rollcli`, this crate is
 > `publish = false` and keeps version `0.0.0`. It exists only in this
 > repository: `.github/workflows/pages.yml` builds it and deploys it to GitHub
-> Pages when a release is tagged. Nothing in it is public API.
+> Pages whenever `main` changes the code it is built from. Nothing in it is
+> public API.
 
 ## In the browser
 

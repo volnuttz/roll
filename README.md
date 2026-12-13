@@ -277,8 +277,8 @@ address to throw a roll as the page opens, for example
 The page needs a browser with WebGPU or WebGL2 (any current desktop or mobile
 browser). The theme is saved in the browser. Rolls are not printed anywhere,
 so use the history panel (`H`) to look back. The web version is built from
-this repository and published with each release; it is not a crate and is not
-installed by `cargo install`.
+this repository and updated whenever `main` changes, so it can be ahead of
+the latest release; it is not a crate and is not installed by `cargo install`.
 
 ## Installing
 

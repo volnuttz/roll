@@ -15,10 +15,12 @@ without them.
 
 The workspace also holds `roll-web` (`crates/roll-web/`), the browser version
 of the window. It is **not** published to crates.io (`publish = false`), has
-no version of its own and never gets a `cargo publish`. The same version tag
-deploys it to GitHub Pages at <https://volnuttz.github.io/roll/>, so the site
-always matches the latest released `roll`. Version bumps, semver checks and
-`cargo publish` below apply only to `roll-core` and `rollcli`.
+no version of its own and never gets a `cargo publish`. It is not part of the
+release either: `pages.yml` deploys it to GitHub Pages at
+<https://volnuttz.github.io/roll/> whenever a merge to `main` changes the code
+it is built from, so the site runs the latest `main`, which can be ahead of
+the latest release. Version bumps, semver checks and `cargo publish` below
+apply only to `roll-core` and `rollcli`.
 
 ## One-time repository setup
 
@@ -35,11 +37,9 @@ For the web version, once:
 1. In **Settings → Pages**, set **Source** to **GitHub Actions**. Nothing is
    committed for the site: `pages.yml` builds it and uploads it as an
    artifact.
-2. In **Settings → Environments → github-pages**, add a deployment tag rule
-   for `v*`. GitHub creates the environment allowing only the default branch,
-   so without the rule, deploys from release tags are rejected.
-3. Run the **GitHub Pages** workflow once from `main` to publish the
-   site before the next tag.
+2. Leave **Settings → Environments → github-pages** allowing only the
+   default branch, as GitHub creates it. Every deploy comes from `main`.
+3. Run the **GitHub Pages** workflow once from `main` to publish the site.
 
 `pages.yml` asks for `pages: write` and `id-token: write` in its deploy job
 only.
@@ -119,11 +119,11 @@ only.
    includes the 3D window; the workflow only smoke-tests headless commands, so
    also open `roll --gui d20` on a desktop and click a die button.
 
-9. Watch the **GitHub Pages** workflow started by the same tag. Its
-   summary lists the size of each file. Open <https://volnuttz.github.io/roll/>
-   (reload without the cache), throw a roll, and check the browser console for
-   errors. If only this workflow fails, fix it on `main` and run it by hand:
-   it deploys whatever ref it runs on, so pick the tag in **Use workflow from**.
+The web version is not released: it deploys from `main` (see above). After a
+merge that touches it, watch the **GitHub Pages** workflow; its summary lists
+the size of each file. Open <https://volnuttz.github.io/roll/> (reload without
+the cache), throw a roll, and check the browser console for errors. To
+redeploy, run the workflow by hand from `main`.
 
 Never move, delete, or recreate a published release tag. Re-run the workflow
 for the same tag when repairing a release-only failure.
