@@ -5,6 +5,13 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Changed
+
+- The ring around a natural 1 on the tray is a brighter blue with a dark
+  edge, so it stands out like the gold ring of a natural 20 on every tray
+  colour (in the TUI, the die glows in the same colours). When a roll has
+  both, each d20 gets its own ring; the total and label still name the 20.
+
 ## 0.7.0
 
 The `--gui` and `--tui` front ends show the odds of a roll and how rare its

@@ -4,7 +4,7 @@
 use super::theme::{Colors, Settings, apply_style, rgb};
 use super::{BUTTONS, DiceApp, INPUT_ID, Rolled, Shown, current_frame};
 use crate::gui::render::{self, DieDraw, TrayScene};
-use crate::shared::palette::{DICE, TRAYS, ink_for, natural_rgb};
+use crate::shared::palette::{DICE, TRAYS, ink_for, natural_rgb, natural_ring_rgb};
 use crate::shared::pool;
 use crate::shared::session::Natural;
 use eframe::egui::{
@@ -359,10 +359,10 @@ impl DiceApp {
         }
     }
 
-    /// A ring around each die that rolled the natural 20 or 1: it pulses
-    /// when the dice land, then stays lit.
+    /// A ring around each d20 that counts and rolled a 20 (gold) or a 1
+    /// (blue): it pulses when the dice land, then stays lit.
     fn glow(&self, painter: &egui::Painter, felt: Rect) {
-        let Some((natural, t)) = self.natural_effect() else {
+        let Some((_, t)) = self.natural_effect() else {
             return;
         };
         let size = [felt.width(), felt.height()];
@@ -376,14 +376,20 @@ impl DiceApp {
         } else {
             0.6
         };
-        let color = self.natural_color(natural);
         for (die, placement) in &self.table {
-            if die.natural != Some(natural) {
+            let Some(natural) = die.natural else {
                 continue;
-            }
+            };
+            let color = rgb(natural_ring_rgb(natural == Natural::Twenty));
             let center = at(placement.position);
             let edge = at(placement.position + Vec3::X * self.table_scale * 1.15);
             let radius = (edge.x - center.x).abs().max(8.0) * (1.0 + 0.08 * pulse);
+            // A dark edge under the ring keeps it readable on any tray colour.
+            painter.circle_stroke(
+                center,
+                radius,
+                Stroke::new(5.0_f32, Color32::BLACK.gamma_multiply(0.4 * pulse)),
+            );
             for (grow, width, alpha) in [
                 (0.0, 2.5_f32, 0.9),
                 (4.0, 4.0_f32, 0.35),

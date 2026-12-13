@@ -7,7 +7,7 @@
 use super::ascii3d::{self, DieView};
 use super::theme::Settings;
 use crate::shared::odds::OddsCache;
-use crate::shared::palette::{DICE, TRAYS, natural_rgb};
+use crate::shared::palette::{DICE, TRAYS, natural_rgb, natural_ring_rgb};
 use crate::shared::pool;
 use crate::shared::session::{Natural, Rolled, roll_quiet, summary};
 use crate::shared::sim::geometry::{DRAWABLE_SIDES, DieModel, Faces};
@@ -347,8 +347,8 @@ impl App {
                         tint: if die.counts { 1.0 } else { 0.5 },
                         faces: die.faces,
                         glow: effect
-                            .filter(|(n, _)| die.natural == Some(*n))
-                            .map(|(n, _)| (self.natural_rgb(n), strength)),
+                            .and(die.natural)
+                            .map(|n| (natural_ring_rgb(n == Natural::Twenty), strength)),
                     })
                 })
                 .collect()
