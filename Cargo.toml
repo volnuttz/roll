@@ -1,7 +1,11 @@
 # The workspace: the published crates `roll-core` (the dice library) and
-# `rollcli` (the `roll` executable).
+# `rollcli` (the `roll` executable), and the unpublished `roll-web` (the 3D
+# dice window in the browser, deployed to GitHub Pages).
 [workspace]
-members = ["crates/roll-core", "crates/roll-cli"]
+members = ["crates/roll-core", "crates/roll-cli", "crates/roll-web"]
+# roll-web only targets wasm32 (see its README), so plain `cargo build` and
+# `cargo test` leave it out; CI checks it with --target wasm32-unknown-unknown.
+default-members = ["crates/roll-core", "crates/roll-cli"]
 resolver = "3"
 
 [workspace.package]
@@ -24,3 +28,12 @@ opt-level = 3
 
 [profile.dev.package.parry3d]
 opt-level = 3
+
+# The browser build (trunk's `--cargo-profile web-release`): optimised for
+# download size rather than speed. Native release builds keep the default
+# `release` profile.
+[profile.web-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1

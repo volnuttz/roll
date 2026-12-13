@@ -69,6 +69,26 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --locked -p roll-core --all-features --no-deps
 
+  web:
+    name: roll-web (wasm32; MSRV)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-${{ runner.arch }}-rust-1.88.0-web-${{ hashFiles('Cargo.lock') }}
+      - name: Install the WebAssembly target
+        run: rustup target add wasm32-unknown-unknown
+      # roll-web compiles roll-cli's gui/ and shared/ modules, so this also
+      # checks that they still build for the browser. The site itself is
+      # built and deployed by pages.yml.
+      - name: Clippy for the browser
+        run: cargo clippy --locked -p roll-web --target wasm32-unknown-unknown -- -D warnings
+
   test:
     name: Test (${{ matrix.os }}, MSRV)
     strategy:
@@ -124,7 +144,7 @@ jobs:
             cargo install cargo-llvm-cov --version 0.8.7 --locked
           fi
       - name: Enforce measured coverage floor
-        run: cargo llvm-cov --workspace --locked --fail-under-lines 33 --lcov --output-path lcov.info
+        run: cargo llvm-cov --workspace --exclude roll-web --locked --fail-under-lines 33 --lcov --output-path lcov.info
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-lcov
@@ -140,4 +160,5 @@ jobs:
       # together before roll-core is on crates.io needs Cargo 1.90 or later.
       - name: Select current stable Rust
         run: rustup override set stable
-      - run: cargo package --workspace --locked
+      # roll-web is a website (publish = false), not a crate.
+      - run: cargo package --workspace --exclude roll-web --locked

@@ -24,8 +24,8 @@ use crate::shared::sim::physics::{self, Placement, Throw};
 use eframe::egui::{self, Rect, Vec2, vec2};
 use roll::Modifier;
 use std::collections::{HashMap, VecDeque};
-use std::time::Instant;
 use theme::Settings;
+use web_time::Instant;
 
 const SETTINGS_KEY: &str = "roll.theme";
 const INPUT_ID: &str = "roll.expression";

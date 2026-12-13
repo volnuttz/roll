@@ -30,6 +30,9 @@ egui-wgpu = "0.33"
 bytemuck = { version = "1", features = ["derive"] }
 rapier3d = "0.32"
 ab_glyph = "0.2"
+# An Instant that also works in the browser build (crates/roll-web): std's
+# panics on wasm32.
+web-time = "1"
 
 [dev-dependencies]
 # Benchmarks (benches/), without plots or rayon.

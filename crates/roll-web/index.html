@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Roll 3D dice for tabletop RPGs in your browser: d4 to d100, advantage, keep rules, and the odds of every roll.">
+  <meta name="theme-color" content="#17120f">
+  <title>roll — 3D dice</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+  <!-- trunk builds this crate to WebAssembly and injects the loader here. -->
+  <link data-trunk rel="rust" data-wasm-opt="z">
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #17120f; }
+    canvas { display: block; width: 100%; height: 100%; outline: none; }
+    #loading {
+      position: fixed; inset: 0; display: grid; place-items: center; padding: 2em;
+      color: #b9ada0; font: 15px system-ui, sans-serif; text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="roll"></canvas>
+  <div id="loading">Loading the dice…</div>
+  <noscript><p style="color:#b9ada0;font:15px system-ui,sans-serif;text-align:center">The dice need JavaScript and WebAssembly.</p></noscript>
+</body>
+</html>

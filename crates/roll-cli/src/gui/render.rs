@@ -16,8 +16,9 @@ use std::collections::HashMap;
 /// Half the visible floor height in world units; the width follows the aspect.
 pub const HALF_Y: f32 = 6.0;
 const FOV_Y_DEGREES: f32 = 35.0;
-/// Must match `NativeOptions::multisampling`.
-pub const MSAA_SAMPLES: u32 = 4;
+/// Must match the sample count egui renders with: `NativeOptions::multisampling`
+/// on the desktop. eframe's web painter has no multisampling, so 1 there.
+pub const MSAA_SAMPLES: u32 = if cfg!(target_arch = "wasm32") { 1 } else { 4 };
 /// Must match `NativeOptions::depth_buffer` (24 bits, no stencil).
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth24Plus;
 

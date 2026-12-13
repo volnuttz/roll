@@ -1,0 +1,39 @@
+[package]
+name = "roll-web"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The roll 3D dice window in the browser, deployed to GitHub Pages"
+# A website, shipped by .github/workflows/pages.yml, not a crate.
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Everything is browser-only: on other targets the crate is empty, so
+# `cargo build --workspace` does not compile these.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# The GUI code imports the dice library as `roll`.
+roll = { package = "roll-core", version = "0.2.0", path = "../roll-core" }
+# Keep these in step with crates/roll-cli/Cargo.toml: the same GUI code
+# compiles against them.
+eframe = { version = "0.33", default-features = false, features = ["wgpu", "default_fonts", "persistence"] }
+egui-wgpu = "0.33"
+# WebGPU is in wgpu's default features; WebGL2 is the fallback.
+wgpu = { version = "27", features = ["webgl"] }
+bytemuck = { version = "1", features = ["derive"] }
+rapier3d = "0.32"
+ab_glyph = "0.2"
+rand = "0.9"
+serde = { version = "1", features = ["derive"] }
+web-time = "1"
+# The browser's crypto.getRandomValues, with the cfg in .cargo/config.toml.
+getrandom = { version = "0.3", features = ["wasm_js"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Document", "Element", "HtmlCanvasElement", "Location", "UrlSearchParams", "Window"] }
+
+[lints]
+workspace = true
