@@ -5,12 +5,23 @@ inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+
+- The 3D dice tray runs in the browser at <https://volnuttz.github.io/roll/>,
+  with the same buttons and keys as `--gui`. Add `?roll=2d6%2B3` to the address
+  to throw a roll as the page opens. It is deployed with each release; it is
+  not a crate and `cargo install` does not include it.
+
 ### Changed
 
 - The ring around a natural 1 on the tray is a brighter blue with a dark
   edge, so it stands out like the gold ring of a natural 20 on every tray
   colour (in the TUI, the die glows in the same colours). When a roll has
   both, each d20 gets its own ring; the total and label still name the 20.
+- For contributors: the `rollcli` sources moved to `crates/roll-cli/`, next
+  to `crates/roll-core/` and the new `crates/roll-web/`. Only `roll-core` and
+  `rollcli` are published on crates.io; `roll-web` exists only in the
+  repository. The package and command names are unchanged.
 
 ## 0.7.0
 

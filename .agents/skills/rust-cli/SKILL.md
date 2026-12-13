@@ -15,7 +15,10 @@ window work.
    `app/`, GPU drawing in `render.rs` and `shader.wgsl`), or `crates/roll-cli/src/shared/` for
    what both front ends use: `sim/` (die models in `geometry.rs`, physics in
    `physics.rs`), `session.rs` (rolling and the thrown dice), `pool.rs` (the
-   prompt's dice pool) and `palette.rs` (colours).
+   prompt's dice pool) and `palette.rs` (colours). `gui/` and `shared/` are
+   also compiled into `crates/roll-web/` (the browser version) through
+   `#[path]`, so a change there must still build for wasm32:
+   `cargo clippy -p roll-web --target wasm32-unknown-unknown -- -D warnings`.
 2. Preserve deterministic tests where possible. Random behavior should be
    tested through injected or seeded RNG paths when available.
 3. Add or update unit tests in the `roll-core` module you change
@@ -46,7 +49,9 @@ window work.
 Compatibility notes:
 
 - The workspace publishes `roll-core` (the library) and `rollcli` (the
-  executables); the installed executable is `roll`.
+  executables); the installed executable is `roll`. `roll-web` is not
+  published: it is the web page on GitHub Pages, and lives only in this
+  repository.
 - Dice expressions support advantage/disadvantage, multiple groups, and keep
   rules. Changes to their parsing are public API changes.
 - Exact probability intentionally falls back to Monte Carlo for unsupported

@@ -17,6 +17,10 @@ Release invariants:
 - Never expose a crates.io token in workflow files or logs.
 - Verify the GitHub release contains all expected archives and
   `SHA256SUMS.txt` before announcing it.
+- Only `roll-core` and `rollcli` are released to crates.io. `roll-web`
+  (`crates/roll-web/`, `publish = false`) is never versioned, packaged or
+  published; exclude it from `cargo package --workspace`. The same tag
+  deploys it to GitHub Pages through `pages.yml`; check that run and the site.
 
 The GitHub workflow uses native hosted runners for Linux x86_64, macOS Apple
 Silicon, and Windows x86_64. Keep that matrix aligned with the archives listed

@@ -1,13 +1,28 @@
 # Architecture
 
-The repository is a Cargo workspace with two published packages:
+The repository is a Cargo workspace with three packages. Two are published
+on crates.io, and one lives only in this repository:
 
-- `roll-core` (`crates/roll-core/`): the dice library. `no_std` with `alloc`,
-  depending only on `rand` (plus optional `serde`), so other projects,
-  embedded targets and WebAssembly can use it.
-- `rollcli` (`crates/roll-cli/`): the `roll` executable with its
-  command line, TUI and 3D window. Its library, also named `roll`,
-  re-exports `roll-core` so `use roll::...` keeps working.
+| Package | Path | Published | Ships as |
+| --- | --- | --- | --- |
+| `roll-core` | `crates/roll-core/` | crates.io | A library crate. |
+| `rollcli` | `crates/roll-cli/` | crates.io | The `roll` binary (crates.io and GitHub Releases) and a `roll` library. |
+| `roll-web` | `crates/roll-web/` | No, `publish = false` | A static site on GitHub Pages. |
+
+- `roll-core`: the dice library. `no_std` with `alloc`, depending only on
+  `rand` (plus optional `serde`), so other projects, embedded targets and
+  WebAssembly can use it.
+- `rollcli`: the `roll` executable with its command line, TUI and 3D window.
+  Its library, also named `roll`, re-exports `roll-core` so `use roll::...`
+  keeps working.
+- `roll-web`: the 3D window compiled to WebAssembly and served as a web page.
+  It has no version of its own (`0.0.0`), is never packaged, and is not a
+  dependency of either published crate.
+
+Only the published crates have versions, a changelog section per release,
+semver checks and `cargo publish`. `cargo build` and `cargo test` at the root
+cover the published crates (`default-members`); `roll-web` builds only for
+`wasm32-unknown-unknown` and has its own CI job.
 
 ## Module map
 
@@ -53,6 +68,47 @@ The repository is a Cargo workspace with two published packages:
 The TUI and the 3D window are modules of the `roll` executable, not of the
 library. Neither imports the other: what they share lives in `shared/` and
 depends on neither egui, wgpu nor the terminal.
+
+## The web version
+
+| Path | Responsibility |
+| --- | --- |
+| `crates/roll-web/src/lib.rs` | The wasm entry point: finds the `<canvas id="roll">`, reads `?roll=`, and starts the window code. |
+| `crates/roll-web/index.html` | The page; [Trunk](https://trunkrs.dev) builds it into `dist/` with the wasm and its JavaScript loader. |
+| `crates/roll-web/Trunk.toml` | Trunk settings: the `/roll/` base path and pinned tool versions. |
+| `crates/roll-web/serve.py` | Serves `dist/` at `/roll/` for local testing. |
+| `.github/workflows/pages.yml` | Builds the site on each `v*` tag (or by hand) and deploys it to GitHub Pages. |
+
+`roll-web` does not depend on `rollcli`. A published crate cannot depend on
+an unpublished one, and the window code is not public API of `rollcli`, so
+`roll-web` compiles the same source files with `#[path]`:
+
+```rust
+#[path = "../../roll-cli/src/gui/mod.rs"]
+mod gui;
+#[path = "../../roll-cli/src/shared/mod.rs"]
+mod shared;
+```
+
+`benches/physics.rs` uses the same pattern. Those modules therefore compile in
+two crates and must stay browser-safe:
+
+- Use `web_time::Instant`, not `std::time::Instant`, which panics in the
+  browser. Do not use threads, the file system or the terminal.
+- Put native-only code behind `#[cfg(not(target_arch = "wasm32"))]`, as
+  `gui::run` is; `gui::run_web` is its wasm counterpart, built on
+  `eframe::WebRunner`.
+- Browsers give the canvas no multisampling, so `render::MSAA_SAMPLES` is 1 on
+  wasm32 and 4 elsewhere.
+- `rand` reaches the browser's `crypto.getRandomValues` through `getrandom`'s
+  `wasm_js` backend. `.cargo/config.toml` sets the `getrandom_backend` cfg it
+  needs, for the wasm32 target only.
+- Dependencies used by `gui/` and `shared/` must also be listed in
+  `crates/roll-web/Cargo.toml`, at the same versions.
+
+The `web-release` profile in the root `Cargo.toml` optimises the wasm for
+size. CI runs clippy on `roll-web` for wasm32 on every pull request, so a
+change in `gui/` or `shared/` that breaks the browser build fails there.
 
 ## roll-core boundaries
 

@@ -34,7 +34,11 @@ that attack or that saving throw.
   separate `no_std` crate, [`roll-core`](#for-developers), that also runs in
   WebAssembly.
 
-**Playing?** Start with [Quick start](#quick-start) and [Usage](#usage).
+- **In the browser too:** the 3D dice tray runs as a web page at
+  <https://volnuttz.github.io/roll/>, with nothing to install.
+
+**Playing?** Start with [Quick start](#quick-start) and [Usage](#usage), or
+[try the dice in your browser](https://volnuttz.github.io/roll/).
 **Building something?** Jump to [For developers](#for-developers).
 
 ## Quick start
@@ -250,7 +254,7 @@ next session.
 
 ![Light mode with a navy tray, ruby dice and the theme panel open; the 2 dropped by 4d6kh3 is struck through](https://raw.githubusercontent.com/volnuttz/roll/main/docs/images/3d-light-theme.png)
 
-d4, d6, d8, d10, d12 and d20 are thrown in 3D, up to 30 dice per roll. Other
+d4, d6, d8, d10, d12 and d20 are thrown in 3D, up to 30 dice per roll.
 d100 is thrown as two d10s, a tens die (`00` to `90`) and a units die (`00`
 and `0` read 100). Other sizes, such as d3 or d30, are rolled and counted but
 only listed as numbers.
@@ -262,6 +266,19 @@ needed to install `roll`. It draws with the GPU through Vulkan, Metal, DirectX
 12 or OpenGL, whichever the system offers. On Linux it needs a graphical
 session (X11 or Wayland) when it opens; plain rolls, the REPL and the TUI keep
 working over SSH and on machines without a display.
+
+### In the browser
+
+The same 3D tray runs as a web page at <https://volnuttz.github.io/roll/>.
+It works like `--gui`, with the same buttons and keys. Add `?roll=` to the
+address to throw a roll as the page opens, for example
+<https://volnuttz.github.io/roll/?roll=2d6%2B1d20%2B3> (`%2B` is `+`).
+
+The page needs a browser with WebGPU or WebGL2 (any current desktop or mobile
+browser). The theme is saved in the browser. Rolls are not printed anywhere,
+so use the history panel (`H`) to look back. The web version is built from
+this repository and published with each release; it is not a crate and is not
+installed by `cargo install`.
 
 ## Installing
 
@@ -279,12 +296,18 @@ binary on your `PATH`. The Linux binary needs glibc 2.31 or newer (Ubuntu
 
 ## For developers
 
-This repository is a Cargo workspace with two crates:
+This repository is a Cargo workspace with three crates. Only two of them are
+published on crates.io; the third is the web page, which lives only in this
+repository:
 
-| Crate | Path | What it is |
-|---|---|---|
-| [`roll-core`](https://github.com/volnuttz/roll/blob/main/crates/roll-core/README.md) | `crates/roll-core/` | The dice library: parser, roller, probability and statistics. `no_std` (`core` + `alloc`), depends only on `rand` and optional `serde`. |
-| `rollcli` | `crates/roll-cli/` | The `roll` executable (CLI, REPL, TUI and 3D window) and a `roll` library that re-exports `roll-core`. |
+| Crate | Path | Published | What it is |
+|---|---|---|---|
+| [`roll-core`](https://github.com/volnuttz/roll/blob/main/crates/roll-core/README.md) | `crates/roll-core/` | [crates.io](https://crates.io/crates/roll-core) | The dice library: parser, roller, probability and statistics. `no_std` (`core` + `alloc`), depends only on `rand` and optional `serde`. |
+| `rollcli` | `crates/roll-cli/` | [crates.io](https://crates.io/crates/rollcli) | The `roll` executable (CLI, REPL, TUI and 3D window) and a `roll` library that re-exports `roll-core`. |
+| [`roll-web`](https://github.com/volnuttz/roll/blob/main/crates/roll-web/README.md) | `crates/roll-web/` | No (`publish = false`) | The browser version of the 3D window, deployed to [GitHub Pages](https://volnuttz.github.io/roll/). It reuses the window code from `crates/roll-cli/src/`. |
+
+If you depend on `roll` from crates.io, `roll-web` is not part of what you
+download, and nothing in it is public API.
 
 ### Using roll as a library
 
@@ -351,6 +374,9 @@ benchmarks and `cargo deny`).
 - `crates/roll-cli/src/cli/`: flags, one-off rolls and probabilities, and the REPL.
 - `crates/roll-cli/src/tui/` and `crates/roll-cli/src/gui/`: the terminal UI and the 3D window, both built on
   `crates/roll-cli/src/shared/` (rolling, the dice pool, colours, die geometry and physics).
+- `crates/roll-web/`: the web page (not published). It compiles the window code
+  above for WebAssembly; its [README](https://github.com/volnuttz/roll/blob/main/crates/roll-web/README.md)
+  explains how to build and serve it locally.
 
 [Architecture](https://github.com/volnuttz/roll/blob/main/docs/ARCHITECTURE.md) explains the module boundaries and how a
 command flows through them. Contributions are welcome: read
